@@ -119,9 +119,20 @@ async function main() {
     assert.equal((await state(page)).spaceId, 'nightshift');
     assert.equal((await state(page)).items.length, 5);
     assert.equal(await page.evaluate(() => window.nightshiftLayout === window.nineforestLayout), true);
-    // 20 objects plus the two Night Shift desks (T1, T2).
-    assert.equal(await page.locator('[data-add]').count(), 22);
+    // 20 objects, the two Night Shift desks (T1, T2) and the 곡관 파이프 installation.
+    assert.equal(await page.locator('[data-add]').count(), 23);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add^="T"]')].map(b => b.dataset.add)), ['T1', 'T2']);
+  });
+  await check('Nightshift PVC pipe installation uses the R01 spec and is saved', async () => {
+    await page.click('[data-add="DUCT"]');
+    await page.waitForSelector('.duct-editor');
+    assert.equal(await page.locator('.duct-editor h3').textContent(), '곡관 파이프 설치');
+    assert.equal(await page.locator('#duct-diameter').count(), 0);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_nightshift_v1')).ducts);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].profile, 'pipe');
+    assert.equal(saved[0].diameter, .11);
+    await page.click('#duct-remove');
   });
   let nightshift;
   await check('Nightshift add, edit, mount, duplicate, remove and pointer drag', async () => {

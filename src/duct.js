@@ -8,10 +8,16 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const DEG = Math.PI / 180;
 
-export const DUCT_DEFAULTS = {complexity: 4, type: 'auto', mode: 'auto', count: 0, diameter: .5, W: 6, D: 4, H: 5.7, supports: true, plinth: false, avoid: true};
+export const DUCT_DEFAULTS = {profile: 'duct', complexity: 4, type: 'auto', mode: 'auto', count: 0, diameter: .5, W: 6, D: 4, H: 5.7, supports: true, plinth: false, avoid: true};
 export const DUCT_LIMITS = {complexity: [1, 10], count: [0, 8], diameter: [.2, 1.4], W: [2, 16], D: [2, 13], H: [2, 12]};
+// 'pipe' profile: the R01 곡관 파이프 object (outer Ø110 mm, 4 mm wall, white PVC,
+// socketed elbows). It runs the same generator in a box scaled up by 1/PIPE.scale,
+// so routes keep the duct rules but every length shrinks to small-room size.
+export const PIPE = {diameter: .11, wall: .004, scale: .25};
+export const PIPE_LIMITS = {W: [.6, 8], D: [.6, 6], H: [.6, 4]};
+export const PIPE_DEFAULTS = {W: 2.4, D: 1.6, H: 2.2};
 export const MODE_KO = {floor: '바닥', wall: '벽면', ceiling: '천장', mixed: '혼합'};
-export const TYPE_KO = {rigid: '스파이럴', flex: '플렉시블', mix: '혼합'};
+export const TYPE_KO = {rigid: '스파이럴', flex: '플렉시블', mix: '혼합', pipe: 'PVC 곡관 Ø110'};
 
 // ---------------------------------------------------------------- RNG
 class RNG {
@@ -109,6 +115,7 @@ function materials() {
     spiral: new THREE.MeshStandardMaterial({ map: metalTexture(true), metalness: 1, roughness: 0.3, side: THREE.DoubleSide }),
     gore: new THREE.MeshStandardMaterial({ map: metalTexture(false), metalness: 1, roughness: 0.27, side: THREE.DoubleSide }),
     flex: new THREE.MeshStandardMaterial({ color: 0xe4e6ea, metalness: 1, roughness: 0.22, side: THREE.DoubleSide }),
+    pvc: new THREE.MeshStandardMaterial({ color: 0xefeee8, metalness: 0, roughness: 0.42, side: THREE.DoubleSide }),
     steel: new THREE.MeshStandardMaterial({ color: 0x2b2724, metalness: 0.5, roughness: 0.55 }),
     plinth: new THREE.MeshStandardMaterial({ color: 0xfbfaf8, roughness: 0.9 }),
   };
@@ -130,7 +137,16 @@ function bufToGeo(b) {
 }
 
 // Radius profile along one piece: [axialPos, radiusScale, slope]. Raised lips at both ends read as seams.
-function makeProfile(Lax, r, straight) {
+function makeProfile(Lax, r, straight, hubs) {
+  if (pipeMode) {
+    // PVC: plain gores (moulded elbow), solvent sockets only where a pipe meets an elbow
+    if (!straight) return [[0, 1, 0], [Lax, 1, 0]];
+    const e = 0.024 / r, bw = Math.min(0.26, Lax * 0.3), p = [];
+    if (hubs[0]) p.push([0, 1 + e], [bw, 1 + e], [bw * 1.15, 1]); else p.push([0, 1]);
+    if (hubs[1]) p.push([Lax - bw * 1.15, 1], [Lax - bw, 1 + e], [Lax, 1 + e]); else p.push([Lax, 1]);
+    for (const q of p) q[2] = 0;
+    return p;
+  }
   const e = (0.004 + r * 0.012) / r;
   const bw = Math.min(0.022 + r * 0.03, Lax * 0.22);
   const p = [[0, 1 + e], [bw, 1 + e], [bw * 1.8, 1]];
@@ -177,6 +193,19 @@ function addPiece(buf, Qa, d, ma, mb, N, B, r, Lax, cum, prof, S, nU, pitch) {
   buf.n += (S + 1) * rings;
 }
 
+function addRing(buf, c, d, ro, ri, S) {
+  const N = anyPerp(d), B = V().crossVectors(d, N), base = buf.n;
+  for (let k = 0; k <= S; k++) {
+    const a = k / S * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a);
+    for (const rr of [ro, ri]) {
+      buf.pos.push(c.x + (N.x * cs + B.x * sn) * rr, c.y + (N.y * cs + B.y * sn) * rr, c.z + (N.z * cs + B.z * sn) * rr);
+      buf.nor.push(d.x, d.y, d.z); buf.uv.push(k / S, rr === ro ? 0 : 1);
+    }
+  }
+  for (let k = 0; k < S; k++) { const a = base + k * 2; buf.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  buf.n += (S + 1) * 2;
+}
+
 function anyPerp(d) {
   const ref = Math.abs(d.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0);
   return V().crossVectors(d, ref).normalize();
@@ -184,7 +213,7 @@ function anyPerp(d) {
 
 // Polyline of points -> mitered pieces (straight runs and elbow gores).
 function buildMitered(Q, types, r, bufs) {
-  const m = Q.length - 1, S = r > 0.45 ? 56 : 40;
+  const m = Q.length - 1, S = pipeMode ? 32 : r > 0.45 ? 56 : 40;
   const nU = Math.max(2, Math.round(2 * Math.PI * r / 0.5)), pitch = 0.3;
   const D = [], M = [];
   for (let i = 0; i < m; i++) D.push(Q[i + 1].clone().sub(Q[i]).normalize());
@@ -202,8 +231,14 @@ function buildMitered(Q, types, r, bufs) {
     const Lax = Q[i].distanceTo(Q[i + 1]);
     const straight = types[i] === 'straight';
     addPiece(straight ? bufs.straight : bufs.gore, Q[i], D[i], M[i], M[i + 1], N, B, r, Lax, cum,
-      makeProfile(Lax, r, straight), S, nU, pitch);
+      makeProfile(Lax, r, straight, [i > 0, i < m - 1]), S, nU, pitch);
     cum += Lax;
+  }
+  if (pipeMode) {
+    // open ends show the 4 mm wall
+    const rin = r * (1 - PIPE.wall / (PIPE.diameter / 2));
+    addRing(bufs.gore, Q[0], D[0].clone().negate(), r, rin, S);
+    addRing(bufs.gore, Q[m], D[m - 1], r, rin, S);
   }
   return cum;
 }
@@ -235,7 +270,7 @@ function roundCorners(pts, Rs, goresPer90) {
 }
 
 // ---------------------------------------------------------------- generation state
-let rng, hash, room, maxR;
+let rng, hash, room, maxR, pipeMode = false;
 const CLR = 0.12;          // clearance between different ducts
 const STEP = 0.2;          // collision sampling step
 
@@ -604,8 +639,13 @@ function addSupports(Q, T, sp, g, counter) {
 export function normalizeDuctParams(p) {
   const out = {...DUCT_DEFAULTS, ...p};
   for (const [k, [lo, hi]] of Object.entries(DUCT_LIMITS)) out[k] = clamp(Number.isFinite(+out[k]) ? +out[k] : DUCT_DEFAULTS[k], lo, hi);
+  out.profile = out.profile === 'pipe' ? 'pipe' : 'duct';
+  if (out.profile === 'pipe') {
+    for (const [k, [lo, hi]] of Object.entries(PIPE_LIMITS)) out[k] = clamp(p?.[k] != null && Number.isFinite(+p[k]) ? +p[k] : PIPE_DEFAULTS[k], lo, hi);
+    out.diameter = PIPE.diameter; out.type = 'pipe';
+  }
   out.count = Math.round(out.count);
-  if (!['auto', 'rigid', 'flex', 'mix'].includes(out.type)) out.type = 'auto';
+  if (!['auto', 'rigid', 'flex', 'mix', ...(out.profile === 'pipe' ? ['pipe'] : [])].includes(out.type)) out.type = 'auto';
   if (!['auto', 'floor', 'wall', 'ceiling', 'mixed'].includes(out.mode)) out.mode = 'auto';
   out.seed = (parseInt(out.seed, 10) >>> 0) || 1;
   for (const k of ['supports', 'plinth', 'avoid']) out[k] = !!out[k];
@@ -616,23 +656,27 @@ export function normalizeDuctParams(p) {
 // with samples so ducts route around objects placed inside the region.
 export function planDuct(params, obstacles = []) {
   const P = normalizeDuctParams(params);
+  pipeMode = P.profile === 'pipe';
+  // f: generator units -> metres. Ducts run 1:1; pipes run in a box 1/f larger.
+  const f = pipeMode ? PIPE.scale : 1, gW = P.W / f, gD = P.D / f, gH = P.H / f;
   rng = new RNG(P.seed);
   hash = new SpatialHash(1);
-  const ph = P.plinth ? 0.15 : 0;
-  room = { x0: -P.W / 2, x1: P.W / 2, z0: -P.D / 2, z1: P.D / 2, y0: 0, y1: P.H - ph };
+  const ph = P.plinth ? (pipeMode ? 0.1 : 0.15) / f : 0;
+  room = { x0: -gW / 2, x1: gW / 2, z0: -gD / 2, z1: gD / 2, y0: 0, y1: gH - ph };
   const c = (P.complexity - 1) / 9;
 
   const sceneMode = P.mode === 'auto' ? rng.weighted(['floor', 'wall', 'ceiling', 'mixed'], [0.45, 0.25, 0.15, 0.15]) : P.mode;
-  const typeMode = P.type === 'auto' ? rng.weighted(['rigid', 'flex', 'mix'], [0.6, 0.15, 0.25]) : P.type;
+  const typeMode = pipeMode ? 'pipe' : P.type === 'auto' ? rng.weighted(['rigid', 'flex', 'mix'], [0.6, 0.15, 0.25]) : P.type;
   const count = P.count || 1 + Math.floor(rng.next() * lerp(1.6, 4.6, c));
 
-  const turnsBase = lerp(3, 26, c), Rratio = lerp(3.0, 1.1, c);
-  const goresPer90 = Math.round(lerp(5, 4, c));
+  const turnsBase = lerp(3, 26, c), Rratio = pipeMode ? lerp(2.4, 1.4, c) : lerp(3.0, 1.1, c);
+  const goresPer90 = pipeMode ? 10 : Math.round(lerp(5, 4, c));
   const specs = [];
   for (let i = 0; i < count; i++) {
-    let kind = typeMode;
+    let kind = pipeMode ? 'rigid' : typeMode;
     if (typeMode === 'mix') kind = count >= 2 && i < 2 ? ['rigid', 'flex'][i] : (rng.chance(0.4) ? 'flex' : 'rigid');
-    let r = P.diameter / 2 * rng.range(0.78, 1.22);
+    // pipes are one catalogue size; ducts vary around the chosen diameter
+    let r = pipeMode ? PIPE.diameter / 2 / f : P.diameter / 2 * rng.range(0.78, 1.22);
     if (kind === 'flex') r *= 0.8;
     const mode = sceneMode === 'mixed' ? rng.pick(['floor', 'wall', 'ceiling']) : sceneMode;
     specs.push({
@@ -649,13 +693,14 @@ export function planDuct(params, obstacles = []) {
   maxR = Math.max(0.16, ...specs.map(s => s.r)) * 1.03;
 
   if (P.avoid) for (const o of obstacles) {
-    const x0 = Math.max(room.x0, o.x0), x1 = Math.min(room.x1, o.x1), z0 = Math.max(room.z0, o.z0), z1 = Math.min(room.z1, o.z1);
-    const y0 = Math.max(0, o.y0 - ph), y1 = Math.min(room.y1, o.y1 - ph);
+    const x0 = Math.max(room.x0, o.x0 / f), x1 = Math.min(room.x1, o.x1 / f), z0 = Math.max(room.z0, o.z0 / f), z1 = Math.min(room.z1, o.z1 / f);
+    const y0 = Math.max(0, o.y0 / f - ph), y1 = Math.min(room.y1, o.y1 / f - ph);
     if (x0 >= x1 || z0 >= z1 || y0 >= y1) continue;
-    const step = 0.2, nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step), nz = Math.ceil((z1 - z0) / step);
-    if (nx * ny * nz > 6000) continue;
+    // coarser fill for big boxes (pipe frame is 4x larger) so obstacles are never skipped
+    const step = Math.max(0.2, Math.cbrt((x1 - x0) * (y1 - y0) * (z1 - z0) / 5000)), sr = Math.max(0.15, step * 0.75);
+    const nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step), nz = Math.ceil((z1 - z0) / step);
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) for (let k = 0; k <= nz; k++)
-      hash.add({ p: V(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z0 + (z1 - z0) * k / nz), r: 0.15, duct: -1, seg: 0, kind: 'obstacle' });
+      hash.add({ p: V(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z0 + (z1 - z0) * k / nz), r: sr, duct: -1, seg: 0, kind: 'obstacle' });
   }
 
   const bufs = { straight: newBuf(), gore: newBuf(), flex: newBuf() };
@@ -677,25 +722,28 @@ export function planDuct(params, obstacles = []) {
     st.length += L; st.flex += L; st.ducts++;
   }
   const samples = [];
-  for (const list of hash.map.values()) for (const s of list) if (s.kind !== 'obstacle') samples.push([s.p.x, s.p.y + ph, s.p.z, s.r]);
+  for (const list of hash.map.values()) for (const s of list) if (s.kind !== 'obstacle') samples.push([s.p.x * f, (s.p.y + ph) * f, s.p.z * f, s.r * f]);
+  st.length *= f; st.flex *= f;
+  const unit = pipeMode ? '파이프' : '덕트';
+  pipeMode = false;
 
   return {
-    params: P, ph, bufs, supports, samples, sceneMode, typeMode, count,
+    params: P, ph, scale: f, profile: P.profile, bufs, supports, samples, sceneMode, typeMode, count,
     rules: [
-      ['굽힘 수 (덕트당)', `≈ ${Math.round(turnsBase)}`],
+      [`굽힘 수 (${unit}당)`, `≈ ${Math.round(turnsBase)}`],
       ['굽힘 반경 R / 직경', (Rratio / 2).toFixed(2)],
-      ['직관 최대 길이', `${lerp(6.5, 1.6, c).toFixed(1)} m`],
+      ['직관 최대 길이', `${(lerp(6.5, 1.6, c) * f).toFixed(2)} m`],
       ['최대 꺾임각', `${c > 0.7 ? 135 : 90}°`],
       ['사선(45°) 비율', `${Math.round((c < 0.4 ? 0 : (c - 0.4) / 0.6 * 0.8) * 100)}%`],
-      ['엘보 조각 / 90°', goresPer90],
+      ...(P.profile === 'pipe' ? [['규격', '외경 110 mm · 관벽 4 mm']] : [['엘보 조각 / 90°', goresPer90]]),
     ],
     stats: [
       ['설치 방식', MODE_KO[sceneMode]],
-      ['덕트 종류', TYPE_KO[typeMode]],
-      ['덕트 수', `${st.ducts} / ${count}`],
+      [`${unit} 종류`, TYPE_KO[typeMode]],
+      [`${unit} 수`, `${st.ducts} / ${count}`],
       ['총 길이', `${st.length.toFixed(1)} m`],
-      ['엘보', `${st.elbows} 개 (${st.gores} 조각)`],
-      ['플렉시블', `${st.flex.toFixed(1)} m`],
+      ['엘보', P.profile === 'pipe' ? `${st.elbows} 개` : `${st.elbows} 개 (${st.gores} 조각)`],
+      ...(P.profile === 'pipe' ? [] : [['플렉시블', `${st.flex.toFixed(1)} m`]]),
       ['지지대', `${st.supports.n} 개`],
     ],
     totals: { ducts: st.ducts, length: st.length },
@@ -705,10 +753,11 @@ export function planDuct(params, obstacles = []) {
 // Y-up group in the generator frame (floor at y=0, region centred on the origin).
 export function buildDuct(plan) {
   const M = materials(), install = new THREE.Group();
-  for (const [k, mat] of [['straight', M.spiral], ['gore', M.gore]]) {
+  const pipe = plan.profile === 'pipe';
+  for (const [k, mat] of [['straight', pipe ? M.pvc : M.spiral], ['gore', pipe ? M.pvc : M.gore]]) {
     if (!plan.bufs[k].n) continue;
     const m = new THREE.Mesh(bufToGeo(plan.bufs[k]), mat);
-    m.castShadow = m.receiveShadow = true; m.name = k === 'straight' ? 'spiral-duct' : 'elbows';
+    m.castShadow = m.receiveShadow = true; m.name = k === 'straight' ? (pipe ? 'pvc-pipe' : 'spiral-duct') : 'elbows';
     install.add(m);
   }
   if (plan.bufs.flex.n) {
@@ -720,7 +769,7 @@ export function buildDuct(plan) {
     let m;
     if (s.t === 'box') { m = new THREE.Mesh(BOX, M.steel); m.position.set(s.x, s.y, s.z); m.scale.set(s.sx, s.sy, s.sz); m.rotation.y = s.rotY; }
     else if (s.t === 'rod') { const d = s.b.clone().sub(s.a), L = d.length(); m = new THREE.Mesh(CYL, M.steel); m.position.copy(s.a).addScaledVector(d, 0.5); m.scale.set(s.rad, L, s.rad); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); }
-    else { m = new THREE.Mesh(new THREE.TorusGeometry(s.r + 0.012, 0.012, 6, 48), M.steel); m.position.copy(s.p); m.quaternion.setFromUnitVectors(V(0, 0, 1), s.d); }
+    else { const t = pipe ? 0.03 : 0.012; m = new THREE.Mesh(new THREE.TorusGeometry(s.r + t, t, 6, 48), M.steel); m.position.copy(s.p); m.quaternion.setFromUnitVectors(V(0, 0, 1), s.d); }
     m.castShadow = true; supports.add(m);
   }
   install.add(supports);
@@ -728,7 +777,7 @@ export function buildDuct(plan) {
   const root = new THREE.Group(); root.add(install);
   // plinth under the installation footprint
   if (plan.ph && install.children.length) {
-    const bb = new THREE.Box3().setFromObject(install), W = plan.params.W / 2, D = plan.params.D / 2;
+    const bb = new THREE.Box3().setFromObject(install), W = plan.params.W / 2 / (plan.scale || 1), D = plan.params.D / 2 / (plan.scale || 1);
     if (!bb.isEmpty()) {
       const x0 = Math.max(-W, bb.min.x - 0.5), x1 = Math.min(W, bb.max.x + 0.5), z0 = Math.max(-D, bb.min.z - 0.5), z1 = Math.min(D, bb.max.z + 0.5);
       const pl = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, plan.ph, z1 - z0), M.plinth);
@@ -737,5 +786,6 @@ export function buildDuct(plan) {
       root.add(pl);
     }
   }
+  root.scale.setScalar(plan.scale || 1);
   return root;
 }

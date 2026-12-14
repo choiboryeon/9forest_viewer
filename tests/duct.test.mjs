@@ -31,3 +31,27 @@ test('Parameters are clamped to the simulator ranges',()=>{
   const p=normalizeDuctParams({complexity:40,diameter:0,count:3.6,W:1,type:'bad',seed:'abc'});
   assert.equal(p.complexity,10);assert.equal(p.diameter,.2);assert.equal(p.count,4);assert.equal(p.W,2);assert.equal(p.type,'auto');assert.equal(p.seed,1);
 });
+const pipe={profile:'pipe',seed:42,complexity:6,mode:'floor',W:2.4,D:1.6,H:2.2};
+test('Pipe profile uses the R01 곡관 파이프 spec at room scale',()=>{
+  const p=normalizeDuctParams({profile:'pipe',diameter:.9,type:'flex',W:20});
+  assert.equal(p.diameter,.11);assert.equal(p.type,'pipe');assert.equal(p.W,8);assert.equal(p.D,1.6);assert.equal(p.H,2.2);
+  for(const mode of ['floor','wall','ceiling','mixed'])for(const seed of [1,2,3,4]){
+    const plan=planDuct({...pipe,mode,seed});
+    assert.equal(plan.scale,.25);assert.equal(plan.typeMode,'pipe');
+    for(const [x,y,z,r] of plan.samples){
+      assert(Math.abs(r-.055)<1e-9,'every run is Ø110');
+      assert(x-r>=-pipe.W/2-1e-6&&x+r<=pipe.W/2+1e-6&&z>=-pipe.D/2-1e-6&&z+r<=pipe.D/2+1e-6&&y>=-1e-6&&y<=pipe.H+1e-6,`inside ${mode}`);
+    }
+  }
+  assert(planDuct(pipe).totals.length>.5);
+});
+test('Pipe routes avoid a desk inside a small region',()=>{
+  const desk={x0:-.4,x1:.4,y0:0,y1:.75,z0:-.3,z1:.3};
+  const hits=p=>p.samples.filter(([x,y,z,r])=>x>desk.x0-r&&x<desk.x1+r&&y>desk.y0-r&&y<desk.y1+r&&z>desk.z0-r&&z<desk.z1+r).length;
+  let without=0,withObstacle=0;
+  for(let seed=1;seed<=12;seed++){without+=hits(planDuct({...pipe,seed,avoid:false},[desk]));withObstacle+=hits(planDuct({...pipe,seed,avoid:true},[desk]));}
+  assert(without>0);assert(withObstacle<without/4,`${withObstacle} vs ${without}`);
+});
+test('Duct profile is unchanged by default',()=>{
+  const p=normalizeDuctParams({});assert.equal(p.profile,'duct');assert.equal(planDuct({...params}).scale,1);
+});
