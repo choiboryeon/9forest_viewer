@@ -134,6 +134,7 @@ async function main() {
     assert.equal(saved[0].diameter, .11);
     // A deep region under the gable may not rise above the eave-side roof.
     for (const [id, v] of [['D', 3], ['H', 3.5]]) { await page.fill('#duct-' + id, String(v)); await page.dispatchEvent('#duct-' + id, 'change'); await page.waitForTimeout(300); }
+    await page.waitForFunction(() => Number(document.querySelector('#duct-H')?.value) < 3.5, null, { timeout: 5000 });
     const h = Number(await page.inputValue('#duct-H')), y = Number(await page.inputValue('#duct-y'));
     assert(h <= 2.7 + .8 * (4.6 - (y + 1.5)) / 1.6 + .011, `height ${h} at y ${y}`);
     await page.click('#duct-remove');
