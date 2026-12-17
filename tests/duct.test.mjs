@@ -55,3 +55,13 @@ test('Pipe routes avoid a desk inside a small region',()=>{
 test('Duct profile is unchanged by default',()=>{
   const p=normalizeDuctParams({});assert.equal(p.profile,'duct');assert.equal(planDuct({...params}).scale,1);
 });
+test('Pipes really fill the width, height and depth the user sets',()=>{
+  for(const mode of ['floor','wall','ceiling'])for(const D of [1,3,4.4]){
+    const size=[2.4,2.4,D],mean=[0,0,0],n=12;
+    for(let seed=1;seed<=n;seed++){
+      const p=planDuct({profile:'pipe',seed:seed*7919,mode,complexity:4,W:2.4,D,H:2.4});
+      size.forEach((S,i)=>{mean[i]+=(Math.max(...p.samples.map(s=>s[i]+s[3]))-Math.min(...p.samples.map(s=>s[i]-s[3])))/S/n;});
+    }
+    mean.forEach((m,i)=>assert(m>.75,`${mode} depth ${D}: ${'WHD'[i]} only ${Math.round(m*100)}% used`));
+  }
+});

@@ -271,6 +271,21 @@ function roundCorners(pts, Rs, goresPer90) {
 
 // ---------------------------------------------------------------- generation state
 let rng, hash, room, maxR, pipeMode = false;
+// Pipes: extents reached so far, so routes can steer into the empty side of the region.
+let reach = null;
+function extendReach(p, r) {
+  for (const k of ['x', 'y', 'z']) { reach.min[k] = Math.min(reach.min[k], p[k] - r); reach.max[k] = Math.max(reach.max[k], p[k] + r); }
+}
+// Unused share of the region on the side that direction d points to (0 = reached).
+function openSide(d, b) {
+  let gap = 0;
+  for (const k of ['x', 'y', 'z']) {
+    const lo = b[k + '0'], hi = b[k + '1'], span = hi - lo;
+    if (d[k] > 0.1) gap = Math.max(gap, d[k] * (hi - reach.max[k]) / span);
+    else if (d[k] < -0.1) gap = Math.max(gap, -d[k] * (reach.min[k] - lo) / span);
+  }
+  return clamp(gap, 0, 1);
+}
 const CLR = 0.12;          // clearance between different ducts
 const STEP = 0.2;          // collision sampling step
 
@@ -314,6 +329,7 @@ function segmentFree(p, d, L, r, id, seg, b, skipStart = 0, skipEnd = 0) {
 function register(p, d, L, r, id, seg, kind) {
   for (let s = 0; ; s += STEP) {
     if (s > L) s = L;
+    if (reach) extendReach(_u.copy(p).addScaledVector(d, s), r);
     hash.add({ p: p.clone().addScaledVector(d, s), r, duct: id, seg, kind });
     if (s >= L) break;
   }
@@ -326,6 +342,8 @@ const snapLen = (L, d) => {
 function regionFor(mode, c) {
   const m = 0.25;
   const base = { x0: room.x0 + m, x1: room.x1 - m, z0: room.z0 + m, z1: room.z1 - m, y0: 0, y1: room.y1 - 0.05 };
+  // Pipes fill the W×D×H the user set; the height/depth caps below suit the large ducts.
+  if (pipeMode) { if (mode === 'wall') base.z0 = room.z0; return base; }
   if (mode === 'floor') base.y1 = Math.min(room.y1 - 0.2, lerp(2.6, 4.6, c));
   if (mode === 'wall') { base.z0 = room.z0; base.z1 = Math.min(room.z1 - m, room.z0 + lerp(1.3, 3.2, c)); }
   if (mode === 'ceiling') base.y0 = Math.max(0, room.y1 - lerp(2.4, 4.2, c));
@@ -372,8 +390,9 @@ function pickDir(prev, sp, cur, reg) {
     let wt = isDiag ? sp.diagP : 1;
     if (!isDiag && Math.abs(nd.y) > 0.9) wt *= sp.vertW;
     if (isDiag && Math.abs(nd.y) > 0.1) wt *= 0.7;
-    if (sp.mode === 'wall' && Math.abs(nd.z) > 0.1) wt *= 0.18;
+    if (sp.mode === 'wall' && Math.abs(nd.z) > 0.1) wt *= pipeMode ? 0.6 : 0.18;
     wt *= Math.min(1, distToBounds(cur, nd, sp.r, reg) / 3) + 0.02;
+    if (reach) wt *= 0.4 + 6 * openSide(nd, reg);
     cands.push(nd); w.push(wt);
   }
   return cands.length ? rng.weighted(cands, w) : null;
@@ -616,7 +635,7 @@ function addSupports(Q, T, sp, g, counter) {
         if (o.kind === 'obstacle' || o.p.y - o.r < y + r + 0.02) return false;
         const lim = o.r + 0.08, dx = o.p.x - p.x, dz = o.p.z - p.z; return dx * dx + dz * dz < lim * lim;
       });
-      if (bottom < 3.4 && !below) {
+      if ((bottom < 3.4 || (pipeMode && sp.mode !== 'ceiling')) && !below) {
         // floor stand with U cradle, as in the reference photos
         const px = -d.z, pz = d.x, rotY = Math.atan2(-pz, px);
         box(g, p.x, (bottom - 0.03) / 2, p.z, 0.035, bottom - 0.03, 0.035);
@@ -627,7 +646,7 @@ function addSupports(Q, T, sp, g, counter) {
           box(g, p.x + px * o * s, bottom - 0.03 + (r + 0.03) / 2, p.z + pz * o * s, 0.03, r + 0.03, 0.03, rotY);
         }
         counter.n++;
-      } else if (!above && room.y1 - (y + r) > 0.05) {
+      } else if (!above && room.y1 - (y + r) > 0.05 && !(pipeMode && sp.mode !== 'ceiling')) {
         rod(g, V(p.x, y + r, p.z), V(p.x, room.y1, p.z), 0.006);
         strap(g, p, d, r); counter.n++;
       }
@@ -656,6 +675,18 @@ export function normalizeDuctParams(p) {
 // with samples so ducts route around objects placed inside the region.
 export function planDuct(params, obstacles = []) {
   const P = normalizeDuctParams(params);
+  if (P.profile !== 'pipe') return planOnce(P, obstacles);
+  // Try a fixed series of routes for this seed and keep the one that fills the
+  // region best, so a wider/deeper/taller region really gets pipes in it.
+  let best = null;
+  for (let k = 0; k < 16; k++) {
+    const plan = planOnce(P, obstacles, k);
+    if (!best || plan.fill > best.fill) best = plan;
+    if (best.fill > 0.92) break;
+  }
+  return best;
+}
+function planOnce(P, obstacles, attempt = 0) {
   pipeMode = P.profile === 'pipe';
   // f: generator units -> metres. Ducts run 1:1; pipes run in a box 1/f larger.
   const f = pipeMode ? PIPE.scale : 1, gW = P.W / f, gD = P.D / f, gH = P.H / f;
@@ -668,6 +699,12 @@ export function planDuct(params, obstacles = []) {
   const sceneMode = P.mode === 'auto' ? rng.weighted(['floor', 'wall', 'ceiling', 'mixed'], [0.45, 0.25, 0.15, 0.15]) : P.mode;
   const typeMode = pipeMode ? 'pipe' : P.type === 'auto' ? rng.weighted(['rigid', 'flex', 'mix'], [0.6, 0.15, 0.25]) : P.type;
   const count = P.count || 1 + Math.floor(rng.next() * lerp(1.6, 4.6, c));
+
+  // mode and count come from the seed itself; only the routing differs per attempt
+  if (attempt) rng = new RNG(P.seed + attempt * 0x9E3779B9);
+  reach = pipeMode ? { min: V(Infinity, Infinity, Infinity), max: V(-Infinity, -Infinity, -Infinity) } : null;
+  // longer straight runs in a bigger region, so few bends can still cross it
+  const maxRun = pipeMode ? Math.max(lerp(6.5, 1.6, c), Math.max(gW, gD) * 0.45) : lerp(6.5, 1.6, c);
 
   const turnsBase = lerp(3, 26, c), Rratio = pipeMode ? lerp(2.4, 1.4, c) : lerp(3.0, 1.1, c);
   const goresPer90 = pipeMode ? 10 : Math.round(lerp(5, 4, c));
@@ -683,7 +720,7 @@ export function planDuct(params, obstacles = []) {
       id: i, kind, r, c, mode,
       R: Math.max(r * 1.08, r * Rratio * rng.range(0.9, 1.1)),
       N: Math.max(2, Math.round(turnsBase * rng.range(0.75, 1.25))),
-      maxL: lerp(6.5, 1.6, c),
+      maxL: maxRun,
       diagP: c < 0.4 ? 0 : (c - 0.4) / 0.6 * 0.8,
       maxTurn: (c > 0.7 ? 135 : 90) * DEG,
       vertW: mode === 'floor' ? 0.7 : mode === 'wall' ? 1 : 0.5,
@@ -724,15 +761,20 @@ export function planDuct(params, obstacles = []) {
   const samples = [];
   for (const list of hash.map.values()) for (const s of list) if (s.kind !== 'obstacle') samples.push([s.p.x * f, (s.p.y + ph) * f, s.p.z * f, s.r * f]);
   st.length *= f; st.flex *= f;
+  let fill = 1;
+  if (pipeMode) {
+    const b = regionFor('floor', c), part = ['x', 'y', 'z'].map(k => clamp((reach.max[k] - reach.min[k]) / (b[k + '1'] - b[k + '0']), 0, 1));
+    fill = st.ducts ? Math.min(...part) * 0.7 + (part[0] + part[1] + part[2]) * 0.1 : 0;
+  }
   const unit = pipeMode ? '파이프' : '덕트';
-  pipeMode = false;
+  pipeMode = false; reach = null;
 
   return {
-    params: P, ph, scale: f, profile: P.profile, bufs, supports, samples, sceneMode, typeMode, count,
+    params: P, ph, scale: f, fill, profile: P.profile, bufs, supports, samples, sceneMode, typeMode, count,
     rules: [
       [`굽힘 수 (${unit}당)`, `≈ ${Math.round(turnsBase)}`],
       ['굽힘 반경 R / 직경', (Rratio / 2).toFixed(2)],
-      ['직관 최대 길이', `${(lerp(6.5, 1.6, c) * f).toFixed(2)} m`],
+      ['직관 최대 길이', `${(maxRun * f).toFixed(2)} m`],
       ['최대 꺾임각', `${c > 0.7 ? 135 : 90}°`],
       ['사선(45°) 비율', `${Math.round((c < 0.4 ? 0 : (c - 0.4) / 0.6 * 0.8) * 100)}%`],
       ...(P.profile === 'pipe' ? [['규격', '외경 110 mm · 관벽 4 mm']] : [['엘보 조각 / 90°', goresPer90]]),
