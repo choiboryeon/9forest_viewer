@@ -155,6 +155,13 @@ async function main() {
     assert(await value('W') > 4 && await value('W') <= 6, `width stays in the room: ${await value('W')}`);
     await page.click('#duct-W'); await page.keyboard.press('Control+A'); await page.keyboard.type('2'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     assert.equal(await value('W'), 2);
+    // Clicking empty space clears the selection; orbiting does not.
+    const uid = (await state(page)).selected, box = await page.locator('#stage canvas, .stage canvas').first().boundingBox(), ex = box.x + 12, ey = box.y + box.height * .45;
+    await page.mouse.move(ex, ey); await page.mouse.down(); await page.mouse.move(ex + 40, ey, { steps: 4 }); await page.mouse.up();
+    assert.equal((await state(page)).selected, uid, 'orbit keeps the selection');
+    await page.mouse.click(ex, ey);
+    assert.equal((await state(page)).selected, null, 'empty click deselects');
+    await page.evaluate(id => window.nineforestLayout.select(id), uid);
     await page.click('#duct-remove');
   });
   let nightshift;

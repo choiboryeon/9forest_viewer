@@ -475,17 +475,19 @@ function normalizeDuct(d){
 // Lowest roof over the region footprint: Night Shift's gable drops to the eave at walls A and C.
 function ductRoom(d){const {hy}=ductExtent(d),f=floorAt(meta,d.x,d.y);return Math.min(roofZ(clamp(d.y-hy,bounds.min[1],bounds.max[1])),roofZ(clamp(d.y+hy,bounds.min[1],bounds.max[1])),roofZ(d.y))-f;}
 function disposeDuct(d){if(!d.root)return;d.root.traverse(o=>{if(o.geometry&&!isSharedDuctResource(o.geometry))o.geometry.dispose();for(const m of [o.material].flat())if(m&&!isSharedDuctResource(m))m.dispose();});objectGroup.remove(d.root);d.root=null;}
-function highlightDuct(d){if(!d.root)return;const on=selected===d.uid;for(const o of d.root.children){if(o.userData.ductPad)o.material.opacity=on?.1:.035;if(o.userData.ductOutline)o.visible=on;}}
+function highlightDuct(d){if(!d.root)return;const on=selected===d.uid;for(const o of d.root.children){if(o.userData.ductPad||o.userData.ductOutline)o.visible=on;}}
+// The region guides belong to the selection: hidden ones must not catch clicks or hovers.
+function raycastWhenVisible(r,hits){if(this.visible)THREE.Mesh.prototype.raycast.call(this,r,hits);}
 function drawDuct(d,regenerate=true){
  d.fitted=pickKeys(d,DUCT_PLACE);
  if(walkState)stopWalk();
  if(regenerate||!d.plan)d.plan=planDuct(d,d.avoid?items.map(it=>ductBox(d,itemBox(it))):[]);
  disposeDuct(d);const root=new THREE.Group();root.name=d.uid;root.userData.uid=d.uid;
  const model=buildDuct(d.plan);model.rotation.x=Math.PI/2;root.add(model);
- const pad=new THREE.Mesh(new THREE.PlaneGeometry(d.W,d.D),new THREE.MeshBasicMaterial({color:0xa45b37,transparent:true,opacity:.035,depthWrite:false}));pad.position.z=.007;pad.renderOrder=1;pad.userData.ductPad=true;
+ const pad=new THREE.Mesh(new THREE.PlaneGeometry(d.W,d.D),new THREE.MeshBasicMaterial({color:0xa45b37,transparent:true,opacity:.1,depthWrite:false}));pad.position.z=.007;pad.renderOrder=1;pad.raycast=raycastWhenVisible;pad.userData.ductPad=true;
  const outline=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(d.W,d.D,d.H)),new THREE.LineBasicMaterial({color:0xa45b37,transparent:true,opacity:.4}));outline.position.z=d.H/2;outline.raycast=()=>{};outline.userData.ductOutline=true;
  // The bold edge is the back face that 벽면 부착 ducts treat as the wall.
- const back=new THREE.Mesh(new THREE.BoxGeometry(d.W,.05,.012),new THREE.MeshBasicMaterial({color:0xa45b37}));back.position.set(0,d.D/2-.025,.008);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(d.W,.05,.012),new THREE.MeshBasicMaterial({color:0xa45b37}));back.position.set(0,d.D/2-.025,.008);back.raycast=raycastWhenVisible;back.userData.ductOutline=true;
  root.add(pad,outline,back);root.position.set(d.x,d.y,floorAt(meta,d.x,d.y));root.rotation.z=d.rotation*Math.PI/180;
  d.root=root;objectGroup.add(root);highlightDuct(d);if(selected===d.uid)updateSelectionBox();trackRig.invalidateShadows();
 }
@@ -806,10 +808,17 @@ function moveAxisDrag(){
  placeGizmo();
 }
 renderer.domElement.addEventListener('pointerleave',()=>{if(!drag)hideGizmo();});
+// A click (not an orbit drag) on empty space clears the selection and its orange guides.
+let emptyPress=null;
+function deselect(){if(!selected||walkState||settingsMode==='lighting'||!$('#render-panel').hidden)return;select(null);hideGizmo(true);}
+window.addEventListener('pointerup',e=>{const p=emptyPress;if(!p||p.pointer!==e.pointerId)return;emptyPress=null;if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<=4)deselect();});
+window.addEventListener('pointercancel',()=>{emptyPress=null;});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest?.('input,select,textarea'))deselect();});
 renderer.domElement.addEventListener('pointerdown',e=>{
+ emptyPress=null;
  if(walkState){beginWalkPointer(e);return;}if(e.button!==0)return;pointer(e);
  const axis=gizmoEnabled()&&gizmoHit();if(axis&&startAxisDrag(axis,e))return;
- const hit=caster.intersectObjects([...artworks.map(a=>a.root),...items.map(i=>i.root),...ducts.map(d=>d.root),...(station?.enabled&&stationRoot?[stationRoot]:[]),...trackRig.pickables],true)[0];if(!hit)return;
+ const hit=caster.intersectObjects([...artworks.map(a=>a.root),...items.map(i=>i.root),...ducts.map(d=>d.root),...(station?.enabled&&stationRoot?[stationRoot]:[]),...trackRig.pickables],true)[0];if(!hit){emptyPress={pointer:e.pointerId,x:e.clientX,y:e.clientY};return;}
  let node=hit.object;while(node.parent&&!node.userData.lampId&&!node.userData.uid)node=node.parent;
  if(node.userData.lampId){
   const id=node.userData.lampId;trackRig.select(id);setSettingsMode('lighting');
