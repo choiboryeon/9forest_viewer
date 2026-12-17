@@ -477,6 +477,7 @@ function ductRoom(d){const {hy}=ductExtent(d),f=floorAt(meta,d.x,d.y);return Mat
 function disposeDuct(d){if(!d.root)return;d.root.traverse(o=>{if(o.geometry&&!isSharedDuctResource(o.geometry))o.geometry.dispose();for(const m of [o.material].flat())if(m&&!isSharedDuctResource(m))m.dispose();});objectGroup.remove(d.root);d.root=null;}
 function highlightDuct(d){if(!d.root)return;const on=selected===d.uid;for(const o of d.root.children){if(o.userData.ductPad)o.material.opacity=on?.1:.035;if(o.userData.ductOutline)o.visible=on;}}
 function drawDuct(d,regenerate=true){
+ d.fitted=pickKeys(d,DUCT_PLACE);
  if(walkState)stopWalk();
  if(regenerate||!d.plan)d.plan=planDuct(d,d.avoid?items.map(it=>ductBox(d,itemBox(it))):[]);
  disposeDuct(d);const root=new THREE.Group();root.name=d.uid;root.userData.uid=d.uid;
@@ -488,7 +489,8 @@ function drawDuct(d,regenerate=true){
  root.add(pad,outline,back);root.position.set(d.x,d.y,floorAt(meta,d.x,d.y));root.rotation.z=d.rotation*Math.PI/180;
  d.root=root;objectGroup.add(root);highlightDuct(d);if(selected===d.uid)updateSelectionBox();trackRig.invalidateShadows();
 }
-function syncDuct(d,regenerate=true){if(!normalizeDuct(d)){toast(`${DW()} 영역이 공간에 들어가지 않습니다`);return false;}drawDuct(d,regenerate);renderPlaced();if(selected===d.uid)renderInspector();persist();return true;}
+const DUCT_PLACE=['W','D','H','x','y','rotation'],pickKeys=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
+function syncDuct(d,regenerate=true){if(!normalizeDuct(d)){toast(`${DW()} 영역이 공간에 들어가지 않습니다`);if(d.fitted){Object.assign(d,d.fitted);if(selected===d.uid)renderInspector();}return false;}drawDuct(d,regenerate);renderPlaced();if(selected===d.uid)renderInspector();persist();return true;}
 function moveDuct(d,x,y){d.x=x;d.y=y;if(!normalizeDuct(d))return;d.root.position.set(d.x,d.y,floorAt(meta,d.x,d.y));updateSelectionBox();const ix=$('#duct-x'),iy=$('#duct-y');if(ix)ix.value=d.x.toFixed(2);if(iy)iy.value=d.y.toFixed(2);}
 function addDuct(params={}){
  if(!hasDucts())return null;if(walkState)stopWalk();if(ducts.length>=20){toast(`${DW()} 설치는 한 공간에 20개까지 추가할 수 있습니다`);return null;}
@@ -718,6 +720,37 @@ function applyRandomLayout(seed){
 $('#random-new').addEventListener('click',()=>applyRandomLayout(Math.floor(Math.random()*1e9)+1));
 $('#random-apply').addEventListener('click',()=>applyRandomLayout($('#random-seed').value||Math.floor(Math.random()*1e9)+1));
 function moveSelected(it,x,y){const riders=ridersOf(it);it.x=x;it.y=y;normalize(it);drawItem(it);carry(it,riders);const ix=$('#pos-x'),iy=$('#pos-y');if(ix)ix.value=it.x.toFixed(2);if(iy)iy.value=it.y.toFixed(2);const warning=$('#collision-note');if(warning)warning.hidden=!occupied(it);const ductNote=$('#duct-note');if(ductNote)ductNote.hidden=!ductHit(it);}
+// Number fields in the settings panel scrub with a vertical drag: up = larger,
+// down = smaller, one step per 6 px (Shift: 5 steps). A plain click still edits.
+// Panels re-render while dragging, so the field is looked up by id every time.
+(()=>{
+ const panel=$('.right'),PX=6,EVERY=80;let scrub=null;
+ const skip=el=>el.disabled||!el.id||el.id==='duct-seed';
+ function apply(){
+  const s=scrub;s.timer=0;const el=document.getElementById(s.id);if(!el||s.value===s.sent)return;
+  // Start from the values at the beginning of the drag, so clamps met on the way (roof height, walls) undo themselves.
+  if(s.target)Object.assign(s.target,s.snapshot);
+  s.sent=s.value;el.value=s.value.toFixed(s.digits);
+  el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ panel.addEventListener('pointerdown',e=>{
+  const el=e.target.closest?.('input[type="number"]');if(!el||skip(el)||e.button!==0||e.pointerType==='touch')return;
+  const step=Number(el.step)||1,duct=selectedDuct(),item=isGear()?null:selectedItem(),target=duct||item||null;
+  scrub={id:el.id,pointer:e.pointerId,y:e.clientY,active:false,value:Number(el.value)||0,sent:Number(el.value)||0,raw:Number(el.value)||0,step,digits:Math.max(step%1?2:0,(el.value.split('.')[1]||'').length),target,
+   snapshot:target&&pickKeys(target,duct?DUCT_PLACE:['x','y','height','plinth','rotation','tiltX','tiltY']),timer:0};
+ });
+ window.addEventListener('pointermove',e=>{
+  const s=scrub;if(!s||e.pointerId!==s.pointer)return;
+  if(!s.active){if(Math.abs(e.clientY-s.y)<4)return;s.active=true;s.y=e.clientY;document.activeElement?.blur?.();panel.setPointerCapture(e.pointerId);document.documentElement.classList.add('scrubbing');return;}
+  e.preventDefault();const el=document.getElementById(s.id);if(!el)return;
+  s.raw+=(s.y-e.clientY)/PX*s.step*(e.shiftKey?5:1);s.y=e.clientY;
+  const lo=el.min===''?-Infinity:Number(el.min),hi=el.max===''||s.id==='duct-H'?Infinity:Number(el.max);s.raw=clamp(s.raw,lo,hi);
+  const start=s.start??=s.sent;s.value=clamp(Number((start+Math.round((s.raw-start)/s.step)*s.step).toFixed(3)),lo,hi);
+  if(!s.timer&&s.value!==s.sent)s.timer=setTimeout(apply,EVERY);
+ });
+ const end=e=>{const s=scrub;if(!s||e.pointerId!==s.pointer)return;if(s.active){clearTimeout(s.timer);apply();document.documentElement.classList.remove('scrubbing');}scrub=null;};
+ window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+})();
 const caster=new THREE.Raycaster(),mouse=new THREE.Vector2(),floorPlane=new THREE.Plane(new THREE.Vector3(0,0,1),0),lightPlane=new THREE.Plane(new THREE.Vector3(0,0,1),-2.58),hitPoint=new THREE.Vector3();
 function pointer(e){const r=renderer.domElement.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);caster.setFromCamera(mouse,camera);}
 function beginWalkPointer(e){if(e.button!==0||walkState.pointer)return;walkState.pointer={id:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);e.preventDefault();}

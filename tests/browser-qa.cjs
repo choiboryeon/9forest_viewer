@@ -137,6 +137,24 @@ async function main() {
     await page.waitForFunction(() => Number(document.querySelector('#duct-H')?.value) < 3.5, null, { timeout: 5000 });
     const h = Number(await page.inputValue('#duct-H')), y = Number(await page.inputValue('#duct-y'));
     assert(h <= 2.7 + .8 * (4.6 - (y + 1.5)) / 1.6 + .011, `height ${h} at y ${y}`);
+    // Vertical drag scrubs a dimension: up grows, down shrinks, and passing limits does not stick.
+    const value = id => page.inputValue('#duct-' + id).then(Number);
+    const grab = async id => { await page.locator('#duct-' + id).scrollIntoViewIfNeeded(); const b = await page.locator('#duct-' + id).boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); return [b.x + 20, b.y + b.height / 2]; };
+    const before = { D: await value('D'), H: await value('H') };
+    let [gx, gy] = await grab('D');
+    await page.mouse.move(gx, gy - 5); await page.mouse.move(gx, gy - 65, { steps: 8 }); await page.waitForTimeout(400);
+    assert(Math.abs(await value('D') - before.D - 1) < .11, `drag up: ${before.D} -> ${await value('D')}`);
+    await page.mouse.move(gx, gy - 5, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+    assert.equal(await value('D'), before.D); assert.equal(await value('H'), before.H);
+    [gx, gy] = await grab('D');
+    await page.mouse.move(gx, gy + 5); await page.mouse.move(gx, gy + 65, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+    assert(Math.abs(before.D - await value('D') - 1) < .11, 'drag down shrinks');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_nightshift_v1')).ducts[0].D), await value('D'));
+    [gx, gy] = await grab('W');
+    await page.mouse.move(gx, gy - 5); await page.mouse.move(gx, gy - 605, { steps: 30 }); await page.mouse.up(); await page.waitForTimeout(400);
+    assert(await value('W') > 4 && await value('W') <= 6, `width stays in the room: ${await value('W')}`);
+    await page.click('#duct-W'); await page.keyboard.press('Control+A'); await page.keyboard.type('2'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+    assert.equal(await value('W'), 2);
     await page.click('#duct-remove');
   });
   let nightshift;
