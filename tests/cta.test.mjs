@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import {PANEL,CTA_SIZE,buildCta} from '../src/cta.js';
+import {PANEL,CTA_SIZE,buildCta,reflectionStage} from '../src/cta.js';
 
 const def=JSON.parse(fs.readFileSync(new URL('../data/furniture.json',import.meta.url))).find(o=>o.id==='CTA');
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
@@ -26,4 +26,14 @@ test('CTA mirrors meet in a 90 degree inside corner without a gap',()=>{
  // Both faces look into the corner's open side.
  const open=at(l,-1,0).add(at(r,1,0)).multiplyScalar(.5);
  for(const m of [l,r])assert(open.clone().sub(m.getWorldPosition(new THREE.Vector3())).dot(normal(m))>0);
+});
+test('CTA reflections are drawn with the hidden walls back, once, and restored',()=>{
+ const face=mesh('CTA_left_mirror'),wall={visible:false},seen=[];let entered=0;
+ reflectionStage.enter=()=>{entered++;wall.visible=true;return ()=>{wall.visible=false;};};
+ const camera=new THREE.PerspectiveCamera();camera.position.set(-2,-2,1);camera.up.set(0,0,1);camera.lookAt(0,0,.7);camera.updateMatrixWorld();
+ const renderer={xr:{enabled:false},shadowMap:{autoUpdate:true},outputColorSpace:'srgb',autoClear:true,state:{buffers:{depth:{setMask(){}}},viewport(){}},getRenderTarget:()=>null,setRenderTarget(){},clear(){},
+  render(scene,cam){seen.push(wall.visible);if(seen.length===1)mesh('CTA_right_mirror').onBeforeRender(renderer,scene,camera);}};
+ face.onBeforeRender(renderer,new THREE.Scene(),camera);
+ assert.deepEqual(seen,[true,true]);assert.equal(entered,1);assert.equal(wall.visible,false);
+ reflectionStage.enter=null;
 });

@@ -13,6 +13,9 @@ const TINT='#e9ebe9',FLAT='#a9aaa7',TARGET=1024;
 // Mirrors see each other, so every one drawn inside a reflection would render the
 // scene again. Two levels show the corner's double image; deeper ones stay plain.
 const MAX_DEPTH=2;let depth=0;
+// The viewer hides walls between the camera and the room. Those still belong in a
+// reflection: `enter()` puts the scene in its reflected state and returns the undo.
+export const reflectionStage={enter:null};
 
 const MirrorShader={
  name:'CtaMirror',
@@ -40,7 +43,10 @@ function mirror(){
   const plain=depth>=MAX_DEPTH||!camera.isPerspectiveCamera;
   // Hide the whole panel, not only its mirror: in the corner's double reflection the
   // view passes behind this panel, and its own back would block it.
-  if(!plain){depth++;m.parent.visible=false;try{reflect.call(m,renderer,scene,camera);}finally{m.parent.visible=true;depth--;}}
+  if(!plain){
+   const leave=depth===0?reflectionStage.enter?.():null;depth++;m.parent.visible=false;
+   try{reflect.call(m,renderer,scene,camera);}finally{m.parent.visible=true;depth--;leave?.();}
+  }
   m.material.uniforms.plain.value=plain?1:0;
  };
  // The path tracer cannot read the shader; it gets a real mirror material instead.

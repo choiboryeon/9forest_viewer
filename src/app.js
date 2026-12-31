@@ -20,7 +20,7 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {computeBoundsTree,acceleratedRaycast} from 'three-mesh-bvh';
 import {planShots,stageFov,cropFov,cropRect} from './render-shots.js';
 import {PathRender,skyFrom} from './path-render.js';
-import {buildCta,disposeCta} from './cta.js';
+import {buildCta,disposeCta,reflectionStage} from './cta.js';
 import {ARRANGE,artworkLayout,buildArtwork,wallFromRay,nearestWall,wallFit,clampCenter} from './artworks.js';
 THREE.Mesh.prototype.raycast=acceleratedRaycast;
 
@@ -202,12 +202,21 @@ function updateRoom(){
    else if(u.wall){const normals={A:[0,1],B:[1,0],C:[0,-1],D:[-1,0]},edge={A:[cx,bounds.max[1]],B:[bounds.max[0],cy],C:[cx,bounds.min[1]],D:[bounds.min[0],cy]},n=normals[u.wall],p=edge[u.wall];if(n&&(camera.position.x-p[0])*n[0]+(camera.position.y-p[1])*n[1]>.08)show=false;}
   }
   m.visible=show;
+  u.inReflection=!u.replacedLighting&&!(u.isStructure&&!structure)&&!(u.isEquipment&&!equipment)&&!(u.unconfirmed&&!$('#unconfirmed').checked);
  }
  for(const a of artworks)a.root?.traverse(o=>{if(o.userData.planMarker)o.visible=view==='top';});
  let shadowsChanged=false;
  for(const m of roomShadows.children){const u=m.userData,show=(!u.unconfirmed||$('#unconfirmed').checked)&&(!u.isStructure||structure);if(m.visible!==show){m.visible=show;shadowsChanged=true;}}
  if(shadowsChanged){trackRig.invalidateShadows();projectorRig.invalidateShadows();indirectRig.invalidateGeometry(true);}
 }
+// Mirrors always reflect the closed room: walls cut away for the viewer (or switched
+// off) and the ceiling come back, and editing helpers stay out.
+reflectionStage.enter=()=>{
+ const undo=[],set=(o,v)=>{if(o&&o.visible!==v){o.visible=v;undo.push(o);}};
+ for(const m of spaceMeshes)if(m.userData.inReflection)set(m,true);
+ for(const o of [grid,selectionBox,gizmo])set(o,false);
+ return ()=>{for(const o of undo)o.visible=!o.visible;};
+};
 function toggleUnconfirmed(){
  if(!isGear())return;
  const extra=$('#unconfirmed').checked?room.meshes.filter(m=>m.unconfirmed).map(m=>({id:m.name,bounds:[...m.bounds.min.slice(0,2),...m.bounds.max.slice(0,2)],minZ:0,maxZ:m.bounds.max[2]})):[];
