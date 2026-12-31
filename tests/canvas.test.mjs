@@ -20,3 +20,8 @@ test('Canvas: a layout saved with the wall version keeps its place',()=>{
  const c=now.items[1];near(c.x,2.3);near(c.y,4.6-def.dimensions_m.depth/2);near(c.height,.55);assert.equal(c.rotation,0);assert.equal(c.mode,'free');
  assert.equal(upgradeCanvas({items:[]},def).items.length,0);
 });
+test('Large canvas: 1300 x 1620 mm with its picture in the same proportion',()=>{
+ const big=JSON.parse(fs.readFileSync(new URL('../data/furniture.json',import.meta.url))).find(o=>o.id==='CANVAS162');
+ near(big.dimensions_m.width,1.3);near(big.dimensions_m.height,1.62);assert.equal(big.model,'canvas');
+ assert(fs.existsSync(new URL('../'+big.textures.face,import.meta.url)));
+});
