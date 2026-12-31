@@ -32,9 +32,11 @@ let spaceId='nightshift',room=spaces.nightshift,meta=room.metadata,W,D,H,eave,ri
 const STATION_UID='station';
 let station=null,stationRoot=null;
 const isGear=()=>spaceId==='spacehim';
-// Wall-hung artworks (WESS+ only), kept apart from the 20-object library.
+// Wall-hung artworks (WESS+, Night Shift), kept apart from the 20-object library.
 const artDefs=new Map((input.artworks||[]).map(a=>[a.id,a]));
-const hasArtworks=()=>spaceId==='wess'&&artDefs.size>0;
+const spaceArt=()=>[...artDefs.values()].filter(a=>a.spaces.includes(spaceId));
+const hasArtworks=()=>spaceArt().length>0;
+const artHere=type=>!!artDefs.get(type)?.spaces.includes(spaceId);
 let artworks=[],wallMeshes=[];
 const isSunken=()=>spaceId==='sunken';
 // Sunken gets the large spiral/flex ducts; Night Shift the R01 곡관 파이프 (PVC Ø110) profile.
@@ -160,7 +162,7 @@ function buildRoom(){
   // colour/depth-silent proxies on that layer to preserve cutaway occlusion.
   if((isGear()&&(part==='wall'||isStructure||isRoof))||(spaceId==='wess'&&!isWindowGlass&&!isFloor)){const shadowMaterial=spaceId==='wess'?mat.clone():mat;if(spaceId==='wess'){shadowMaterial.colorWrite=false;shadowMaterial.depthWrite=false;shadowMaterial.shadowSide=THREE.DoubleSide;}const shadow=new THREE.Mesh(g,shadowMaterial);shadow.layers.set(spaceId==='wess'?0:1);shadow.castShadow=true;shadow.userData={...mesh.userData,shadowOnly:spaceId==='wess'};roomShadows.add(shadow);}
  }
- wallMeshes=spaceMeshes.filter(m=>m.userData.category==='wall'||/^Column/i.test(m.name));
+ wallMeshes=spaceMeshes.filter(m=>/^wall(_[a-d])?$/.test(m.userData.category)||/^Column/i.test(m.name));
  stationRoot=room.station?buildStation(room.station):null;
  const wess=spaceId==='wess',him=isGear();
  windowLight.position.set(...(him?[3,-1,2.45]:wess?[-.2,1.4,2.2]:[-.14,1.45,2.02]));windowLight.target.position.set(...(him?[6.3,-6,.3]:wess?[4.5,2,.2]:[2.55,1.65,.65]));windowLight.intensity=him?1.6:wess?15:5.5;windowLight.distance=him?12:wess?15:6.5;
@@ -403,8 +405,8 @@ function addItem(type,from=null){if(walkState)stopWalk();const o=byId.get(type);
 function removeItem(uid){if(walkState)stopWalk();const i=items.findIndex(x=>x.uid===uid);if(i<0)return;disposeCta(items[i].piece);items[i].root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(items[i].root);items.splice(i,1);trackRig.invalidateShadows();updateProjections();selected=null;updateSelectionBox();renderPlaced();renderInspector();persist();toast('배치에서 제거했습니다');}
 function select(uid){selected=uid;if(isGear())setSettingsMode('gear');for(const d of ducts)highlightDuct(d);updateSelectionBox();renderPlaced();renderInspector();}
 function selectedItem(){return items.find(x=>x.uid===selected);}
-function renderPlaced(){const el=$('#placed-list');$('#placed-count').textContent=items.length+ducts.length+artworks.length+(station?.enabled?1:0)+(isGear()?'개':'점');if(!items.length&&!ducts.length&&!artworks.length&&!station?.enabled){el.innerHTML=`<p class="empty">왼쪽 아래에서 ${isGear()?'기자재':'사물'}를 추가하세요.</p>`;return;}el.innerHTML=artworks.map((a,i)=>`<button class="placed-row" data-uid="${esc(a.uid)}" aria-current="${selected===a.uid}"><span><strong>${esc(artDefs.get(a.type).title)}</strong><small>${esc(ARRANGE[a.arrange])} · ${esc(a.wallLabel||'벽면')} · 중심 ${a.center.toFixed(2)} m</small></span><span class="idx">W${i+1}</span></button>`).join('')+items.map((it,i)=>`<button class="placed-row" data-uid="${esc(it.uid)}" aria-current="${selected===it.uid}"><span><strong>${esc(byId.get(it.type).title)}</strong><small>${esc(MODE[it.mode])} · ${round(it.x).toFixed(2)}, ${round(it.y).toFixed(2)} m</small></span><span class="idx">${String(i+1).padStart(2,'0')}</span></button>`).join('')+(station?.enabled?`<button class="placed-row" data-uid="${STATION_UID}" aria-current="${selected===STATION_UID}"><span><strong>연주 스테이션</strong><small>방향 ${round(station.rotation)}° · ${round(station.x).toFixed(2)}, ${round(station.y).toFixed(2)} m</small></span><span class="idx">S</span></button>`:'')+ducts.map((d,i)=>`<button class="placed-row" data-uid="${esc(d.uid)}" aria-current="${selected===d.uid}"><span><strong>${DW()} 설치 · ${d.seed}</strong><small>${esc(DUCT_MODE[d.plan?.sceneMode]||'')} · ${round(d.x).toFixed(2)}, ${round(d.y).toFixed(2)} m</small></span><span class="idx">D${i+1}</span></button>`).join('');for(const b of el.querySelectorAll('button'))b.addEventListener('click',()=>select(b.dataset.uid));}
-function renderCatalog(){const q=$('#search').value.trim().toLowerCase();const filtered=library.filter(o=>(o.title+o.id+(o.model==='cta'?' 작품 거울 artwork':'')).toLowerCase().includes(q));$('#catalog').innerHTML=(hasArtworks()?[...artDefs.values()].filter(a=>(a.title+a.artist+a.id+' 작품 그림 artwork').toLowerCase().includes(q)).map(artCard).join(''):'')+(station&&!station.enabled&&'연주 스테이션 station'.includes(q)?STATION_CARD:'')+(hasDucts()&&'덕트 duct 곡관 파이프 pipe pvc'.includes(q)?ductCard():'')+filtered.map(o=>`<div class="catalog-item">${o.photo?`<img src="${o.photo}" alt="">`:''}<div><strong>${esc(o.title)}</strong><small>${esc(o.id)} · ${esc(MODE[recommended(o.id)[0]])}</small></div><button data-add="${esc(o.id)}" aria-label="${esc(o.title)} 추가">추가</button></div>`).join('')||'<p class="empty">검색 결과가 없습니다.</p>';for(const b of $('#catalog').querySelectorAll('[data-add]'))b.addEventListener('click',()=>b.dataset.add.startsWith('ART:')?addArtwork(b.dataset.add.slice(4)):b.dataset.add==='DUCT'?addDuct():b.dataset.add==='STATION'?setStationEnabled(true):addItem(b.dataset.add));}
+function renderPlaced(){const el=$('#placed-list');$('#placed-count').textContent=items.length+ducts.length+artworks.length+(station?.enabled?1:0)+(isGear()?'개':'점');if(!items.length&&!ducts.length&&!artworks.length&&!station?.enabled){el.innerHTML=`<p class="empty">왼쪽 아래에서 ${isGear()?'기자재':'사물'}를 추가하세요.</p>`;return;}el.innerHTML=artworks.map((a,i)=>`<button class="placed-row" data-uid="${esc(a.uid)}" aria-current="${selected===a.uid}"><span><strong>${esc(artDefs.get(a.type).title)}</strong><small>${esc(artDefs.get(a.type).parts.length>1?ARRANGE[a.arrange]:artDefs.get(a.type).parts[0].label)} · ${esc(a.wallLabel||'벽면')} · 중심 ${a.center.toFixed(2)} m</small></span><span class="idx">W${i+1}</span></button>`).join('')+items.map((it,i)=>`<button class="placed-row" data-uid="${esc(it.uid)}" aria-current="${selected===it.uid}"><span><strong>${esc(byId.get(it.type).title)}</strong><small>${esc(MODE[it.mode])} · ${round(it.x).toFixed(2)}, ${round(it.y).toFixed(2)} m</small></span><span class="idx">${String(i+1).padStart(2,'0')}</span></button>`).join('')+(station?.enabled?`<button class="placed-row" data-uid="${STATION_UID}" aria-current="${selected===STATION_UID}"><span><strong>연주 스테이션</strong><small>방향 ${round(station.rotation)}° · ${round(station.x).toFixed(2)}, ${round(station.y).toFixed(2)} m</small></span><span class="idx">S</span></button>`:'')+ducts.map((d,i)=>`<button class="placed-row" data-uid="${esc(d.uid)}" aria-current="${selected===d.uid}"><span><strong>${DW()} 설치 · ${d.seed}</strong><small>${esc(DUCT_MODE[d.plan?.sceneMode]||'')} · ${round(d.x).toFixed(2)}, ${round(d.y).toFixed(2)} m</small></span><span class="idx">D${i+1}</span></button>`).join('');for(const b of el.querySelectorAll('button'))b.addEventListener('click',()=>select(b.dataset.uid));}
+function renderCatalog(){const q=$('#search').value.trim().toLowerCase();const filtered=library.filter(o=>(o.title+o.id+(o.model==='cta'?' 작품 거울 artwork':'')).toLowerCase().includes(q));$('#catalog').innerHTML=(hasArtworks()?spaceArt().filter(a=>(a.title+a.artist+a.id+' 작품 그림 artwork').toLowerCase().includes(q)).map(artCard).join(''):'')+(station&&!station.enabled&&'연주 스테이션 station'.includes(q)?STATION_CARD:'')+(hasDucts()&&'덕트 duct 곡관 파이프 pipe pvc'.includes(q)?ductCard():'')+filtered.map(o=>`<div class="catalog-item">${o.photo?`<img src="${o.photo}" alt="">`:''}<div><strong>${esc(o.title)}</strong><small>${esc(o.id)} · ${esc(MODE[recommended(o.id)[0]])}</small></div><button data-add="${esc(o.id)}" aria-label="${esc(o.title)} 추가">추가</button></div>`).join('')||'<p class="empty">검색 결과가 없습니다.</p>';for(const b of $('#catalog').querySelectorAll('[data-add]'))b.addEventListener('click',()=>b.dataset.add.startsWith('ART:')?addArtwork(b.dataset.add.slice(4)):b.dataset.add==='DUCT'?addDuct():b.dataset.add==='STATION'?setStationEnabled(true):addItem(b.dataset.add));}
 function occupied(item){const a=foot(item),desks=new Set(['DESK','STREAM_DESK']);return items.filter(other=>other!==item&&!(item.type==='CHAIR'&&desks.has(other.type)||other.type==='CHAIR'&&desks.has(item.type))).some(other=>{const b=foot(other);return Math.abs(item.x-other.x)<a.hx+b.hx-.03&&Math.abs(item.y-other.y)<a.hy+b.hy-.03;});}
 function renderInspector(){
  if(isGear()){renderGearInspector();return;}
@@ -606,7 +608,7 @@ function renderStationInspector(){
  $('#station-home').addEventListener('click',()=>{Object.assign(station,stationDefault());commitStation();});
  $('#station-remove').addEventListener('click',()=>setStationEnabled(false));
 }
-// Wall-hung artworks (WESS+). Each artwork snaps to the nearest interior wall face:
+// Wall-hung artworks. Each artwork snaps to the nearest interior wall face:
 // dragging slides it along walls, the hanging height is the composition's centre
 // line above the floor in front of the wall. Stored in the layout JSON as `artworks`.
 const ART_MAX=20,ART_DEFAULT_CENTER=1.45;
@@ -620,11 +622,11 @@ function interiorHit(hit){if(!hit)return null;const p=hit.point,n=hit.normal;ret
 function applyWallHit(a,hit){a.x=hit.point.x;a.y=hit.point.y;a.rotation=((Math.atan2(hit.normal.y,hit.normal.x)*180/Math.PI)%360+360)%360;a.wallLabel=wallLabel(hit.object);}
 function serializeArtwork(a){return {type:a.type,arrange:a.arrange,x:Math.round(a.x*1000)/1000,y:Math.round(a.y*1000)/1000,rotation:round(a.rotation),center:round(a.center),gap:Math.round(a.gap*1000)/1000};}
 function validateArtworks(list){if(!Array.isArray(list)||list.length>ART_MAX)throw Error('벽면 작품 정보를 확인해 주세요.');for(const a of list)if(!a||!artDefs.has(a.type)||['x','y','rotation','center','gap'].some(k=>a[k]!=null&&!Number.isFinite(Number(a[k]))))throw Error('벽면 작품 정보를 확인해 주세요.');}
-// First visit: hang the set on the main room's long A wall, left of the column.
-function defaultArtworks(){return [...artDefs.values()].slice(0,1).map(d=>({type:d.id,arrange:'both',x:2.75,y:4.4,rotation:270,center:ART_DEFAULT_CENTER,gap:d.gap_m}));}
+// First visit to WESS+: hang the set on the main room's long A wall, left of the column.
+function defaultArtworks(){return spaceId!=='wess'?[]:spaceArt().slice(0,1).map(d=>({type:d.id,arrange:'both',x:2.75,y:4.4,rotation:270,center:ART_DEFAULT_CENTER,gap:d.gap_m}));}
 function normalizeArtwork(a){
  const def=artDefs.get(a.type);if(!def)return null;
- a.arrange=ARRANGE[a.arrange]?a.arrange:'both';
+ a.arrange=def.parts.length>1&&ARRANGE[a.arrange]?a.arrange:'both';
  a.gap=clamp(Number.isFinite(+a.gap)?+a.gap:def.gap_m,0,.6);a.center=Number.isFinite(+a.center)?+a.center:ART_DEFAULT_CENTER;
  a.rotation=Number.isFinite(+a.rotation)?((+a.rotation%360)+360)%360:0;a.x=Number.isFinite(+a.x)?+a.x:cx;a.y=Number.isFinite(+a.y)?+a.y:cy;
  const [nx,ny]=artNormal(a),z=floorAt(meta,a.x+nx*.3,a.y+ny*.3)+a.center;
@@ -641,10 +643,10 @@ function drawArtwork(a){
 }
 function syncArtwork(a){if(!normalizeArtwork(a)){toast('작품을 걸 벽을 찾지 못했습니다');return;}drawArtwork(a);renderPlaced();if(selected===a.uid)renderInspector();persist();}
 function addArtwork(type,params=null){
- if(!hasArtworks()||!artDefs.has(type))return null;if(walkState)stopWalk();
+ if(!artHere(type))return null;if(walkState)stopWalk();
  if(artworks.length>=ART_MAX){toast(`벽면 작품은 한 공간에 ${ART_MAX}점까지 걸 수 있습니다`);return null;}
  const def=artDefs.get(type),last=artworks.at(-1);
- let a={...defaultArtworks()[0],type,gap:def.gap_m,...(params||{}),uid:'art-'+Date.now().toString(36)+'-'+(++sequence)};
+ let a={arrange:'both',center:ART_DEFAULT_CENTER,...defaultArtworks()[0],...def.start,type,gap:def.gap_m,...(params||{}),uid:'art-'+Date.now().toString(36)+'-'+(++sequence)};
  // A second copy goes next to the last one on the same wall.
  if(!params&&last){const r=last.rotation*Math.PI/180,step=artworkLayout(def,last).width+.5;a={...a,x:last.x-Math.sin(r)*step,y:last.y+Math.cos(r)*step,rotation:last.rotation,center:last.center,arrange:last.arrange,gap:last.gap};}
  if(!normalizeArtwork(a)){toast('작품을 걸 벽을 찾지 못했습니다');return null;}
@@ -653,7 +655,7 @@ function addArtwork(type,params=null){
 function removeArtwork(uid){const i=artworks.findIndex(a=>a.uid===uid);if(i<0)return;disposeArtwork(artworks[i]);artworks.splice(i,1);updateProjections();trackRig.invalidateShadows();selected=null;updateSelectionBox();renderPlaced();renderInspector();persist();toast('벽면 작품을 제거했습니다');}
 function loadArtworks(raw){
  if(walkState)stopWalk();for(const a of artworks)disposeArtwork(a);artworks=[];
- if(hasArtworks())for(const r of raw.slice(0,ART_MAX)){if(!r||!artDefs.has(r.type))continue;const a=normalizeArtwork({...r,uid:'art-'+Date.now().toString(36)+'-'+(++sequence)});if(a){artworks.push(a);drawArtwork(a);}}
+ if(hasArtworks())for(const r of raw.slice(0,ART_MAX)){if(!r||!artHere(r.type))continue;const a=normalizeArtwork({...r,uid:'art-'+Date.now().toString(36)+'-'+(++sequence)});if(a){artworks.push(a);drawArtwork(a);}}
  if(!selectedItem()&&!selectedDuct()&&!selectedArtwork())selected=artworks[0]?.uid||items[0]?.uid||ducts[0]?.uid||null;
  updateSelectionBox();renderPlaced();renderInspector();persist();
 }
@@ -668,7 +670,7 @@ function dragArtwork(a){
 function slideArtwork(a,d){const r=a.rotation*Math.PI/180;a.x-=Math.sin(r)*d;a.y+=Math.cos(r)*d;syncArtwork(a);}
 const artFitText=a=>a.fits?'벽면 안에 들어갑니다.':'벽 끝·모서리나 창·문 개구부에 걸립니다. 벽을 따라 옮겨 주세요.';
 const artWallText=a=>`${a.wallLabel} · X ${a.x.toFixed(2)} · Y ${a.y.toFixed(2)} m · 방향 ${Math.round(a.rotation)}°`;
-const artCard=d=>`<div class="catalog-item"><img src="${d.thumb}" alt=""><div><strong>${esc(d.title)}</strong><small>ARTWORK · 벽면 · ${d.parts.length}단</small></div><button data-add="ART:${esc(d.id)}" aria-label="${esc(d.title)} 벽에 걸기">걸기</button></div>`;
+const artCard=d=>`<div class="catalog-item"><img src="${d.thumb}" alt=""><div><strong>${esc(d.title)}</strong><small>ARTWORK · 벽면 · ${d.parts.length>1?d.parts.length+'단':d.parts[0].label}</small></div><button data-add="ART:${esc(d.id)}" aria-label="${esc(d.title)} 벽에 걸기">걸기</button></div>`;
 // Eye-level, straight-on view of the artwork from 3.2 m (or as far as the room allows).
 function focusArtwork(a){
  setView('3d');const [nx,ny]=artNormal(a),floor=artFloor(a),c=new THREE.Vector3(a.x,a.y,floor+a.center);
@@ -678,24 +680,24 @@ function focusArtwork(a){
 }
 function renderArtworkInspector(a){
  const el=$('#inspector'),def=artDefs.get(a.type),lay=artworkLayout(def,a),ceiling=roofZ(a.y)-artFloor(a);
- const lo=round(lay.total/2+.05),hi=round(Math.max(lo,ceiling-lay.total/2-.05)),both=a.arrange==='both';
+ const lo=round(lay.total/2+.05),hi=round(Math.max(lo,ceiling-lay.total/2-.05)),both=a.arrange==='both',multi=def.parts.length>1;
  const sizes=def.parts.map(p=>`${p.label} ${(p.width_m*100).toFixed(1)} × ${(p.height_m*100).toFixed(1)} cm`).join(' · ');
  el.innerHTML=`<div class="inspector"><img class="object-photo" style="object-fit:contain" src="${def.thumb}" alt="${esc(def.title)} 전체 사진"><div class="object-title"><h3>${esc(def.title)}</h3><span class="badge">ARTWORK</span></div><button id="art-focus" class="focus-equipment">작품 정면 보기</button><p class="micro">${esc(def.note)}</p>
-<span class="control-label">구성</span><div class="mode-grid">${Object.entries(ARRANGE).map(([k,v])=>`<button data-arrange="${k}" aria-pressed="${a.arrange===k}">${v}</button>`).join('')}</div>
+${multi?`<span class="control-label">구성</span><div class="mode-grid">${Object.entries(ARRANGE).map(([k,v])=>`<button data-arrange="${k}" aria-pressed="${a.arrange===k}">${v}</button>`).join('')}</div>`:''}
 <div class="rule"></div><span class="control-label">걸이 높이</span>
 <div class="coord-grid"><div class="field full"><label for="art-center">작품 중심 높이 (m · 바닥 기준)</label><input id="art-center" type="number" min="${lo}" max="${hi}" step="0.01" value="${a.center.toFixed(2)}"></div><div class="field full"><input id="art-center-range" class="range" type="range" min="${lo}" max="${hi}" step="0.01" value="${a.center.toFixed(2)}" aria-label="작품 중심 높이"></div>
-<div class="field full"><label for="art-gap">상·하단 간격 (cm)</label><input id="art-gap" type="number" min="0" max="60" step="0.5" value="${(a.gap*100).toFixed(1)}" ${both?'':'disabled'}></div></div>
+${multi?`<div class="field full"><label for="art-gap">상·하단 간격 (cm)</label><input id="art-gap" type="number" min="0" max="60" step="0.5" value="${(a.gap*100).toFixed(1)}" ${both?'':'disabled'}></div>`:''}</div>
 <p class="micro" id="art-span">하단 ${lay.bottom.toFixed(2)} m · 상단 ${lay.top.toFixed(2)} m · 전체 높이 ${lay.total.toFixed(2)} m</p>
 <div class="rule"></div><span class="control-label">벽면 위치</span><p class="micro" id="art-wall">${esc(artWallText(a))}</p>
 <div class="row-actions"><button id="art-left">◀ 10 cm</button><button id="art-right">10 cm ▶</button></div>
 <div class="projection-info" style="margin-top:12px"><strong>벽면 확인</strong><span id="art-fit" class="${a.fits?'ok':'warn'}">${artFitText(a)}</span></div>
 <div class="row-actions"><button id="art-dup">복제</button><button id="art-remove" class="danger">벽에서 내리기</button></div>
-<p class="mini-note">${esc(sizes)} · 간격 기본 ${(def.gap_m*100).toFixed(0)} cm(사진 측정). 작품을 끌면 가까운 벽면을 따라 붙습니다. 키보드 ←→ 벽을 따라 이동, ↑↓ 높이 조절. 종이 두께와 핀은 생략하고 벽에서 4 mm 띄운 평면으로 표현했습니다.</p></div>`;
+<p class="mini-note">${esc(sizes)}${multi?` · 간격 기본 ${(def.gap_m*100).toFixed(0)} cm(사진 측정)`:''}. 작품을 끌면 가까운 벽면을 따라 붙습니다. 키보드 ←→ 벽을 따라 이동, ↑↓ 높이 조절.${multi?' 종이 두께와 핀은 생략하고 벽에서 4 mm 띄운 평면으로 표현했습니다.':''}</p></div>`;
  for(const b of el.querySelectorAll('[data-arrange]'))b.addEventListener('click',()=>{a.arrange=b.dataset.arrange;syncArtwork(a);});
  const setCenter=(v,commit)=>{a.center=clamp(Number(v),lo,hi);if(commit){syncArtwork(a);return;}drawArtwork(a);$('#art-center').value=a.center.toFixed(2);const l=artworkLayout(def,a);$('#art-span').textContent=`하단 ${l.bottom.toFixed(2)} m · 상단 ${l.top.toFixed(2)} m · 전체 높이 ${l.total.toFixed(2)} m`;};
  $('#art-center-range').addEventListener('input',e=>setCenter(e.target.value,false));$('#art-center-range').addEventListener('change',e=>setCenter(e.target.value,true));
  $('#art-center').addEventListener('change',e=>setCenter(e.target.value,true));
- $('#art-gap').addEventListener('change',e=>{a.gap=clamp(Number(e.target.value)/100,0,.6);syncArtwork(a);});
+ $('#art-gap')?.addEventListener('change',e=>{a.gap=clamp(Number(e.target.value)/100,0,.6);syncArtwork(a);});
  $('#art-left').addEventListener('click',()=>slideArtwork(a,-.1));$('#art-right').addEventListener('click',()=>slideArtwork(a,.1));
  $('#art-focus').addEventListener('click',()=>focusArtwork(a));
  $('#art-dup').addEventListener('click',()=>addArtwork(a.type));$('#art-remove').addEventListener('click',()=>removeArtwork(a.uid));
@@ -903,7 +905,7 @@ function setSpace(id,{initial=false,fromURL=false}={}){
  $('#library-title').textContent=isGear()?'기자재 선택':'사물 선택';
  $('#random-wrap').hidden=isGear();
  $('#library-intro').textContent=hasDucts()?`${isSunken()?'덕트':'곡관 파이프'} 설치와 사물을 추가한 뒤 공간 안에서 끌어 놓으세요.`:isGear()?'K8 스피커 2대와 스탠드, 믹서, 단초점 프로젝터를 이동해 공연 배치를 검토하세요.':hasArtworks()?'벽면 작품은 벽을 따라 끌어 옮기고, 사물은 공간 안에서 끌어 놓으세요.':'사물을 추가한 뒤 공간 안에서 끌어 놓으세요.';
- $('#catalog-title').textContent=isGear()?'공연 기자재':isSunken()?'덕트 · 사물 20점':hasArtworks()?'벽면 작품 · 사물 20점':id==='nightshift'?'곡관 파이프 · 사물 20점 · 책상 3 · 작품 1':'사물 20점';$('#search').placeholder=isGear()?'기자재 검색':'사물 검색';
+ $('#catalog-title').textContent=isGear()?'공연 기자재':isSunken()?'덕트 · 사물 20점':id==='nightshift'?'곡관 파이프 · 사물 20점 · 책상 3 · 작품 2':hasArtworks()?'벽면 작품 · 사물 20점':'사물 20점';$('#search').placeholder=isGear()?'기자재 검색':'사물 검색';
  $('.left').dataset.gear=String(isGear());$('.left').setAttribute('aria-label',isGear()?'기자재 목록':'사물 목록');$('.right').setAttribute('aria-label',isGear()?'선택한 기자재 설정':'선택한 사물 설정');$('.stage').setAttribute('aria-label',isGear()?'기자재 배치 공간':'사물 배치 공간');
  $('#settings-eyebrow').textContent=isGear()?'GEAR SETTINGS':'OBJECT SETTINGS';$('#settings-title').textContent='배치 설정';
  $('#footer-help').textContent=isGear()?'위치, 방향, 스탠드 높이를 조정하세요. 투사 화면은 설계 검토용이며 실제 설치 전 현장 치수와 전원·케이블 동선을 확인하세요.':'위치와 거치 높이는 화면에서 바로 조정할 수 있습니다. 설치 전에는 실제 치수와 하중을 확인하세요.';
