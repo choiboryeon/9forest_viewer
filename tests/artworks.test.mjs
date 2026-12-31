@@ -30,15 +30,3 @@ test('single panels ignore the gap and the centre stays inside floor–ceiling',
  near(clampCenter(def,art,2.7),2.7-artworkLayout(def,art).total/2-.05);
  near(clampCenter(def,{...art,center:.1},2.7),artworkLayout(def,art).total/2+.05);
 });
-
-test('Canvas: 960 x 1300 mm, one panel, picture upright with sides taken from its edges',async()=>{
- const {canvasGeometry}=await import('../src/artworks.js');
- const c=JSON.parse(fs.readFileSync(new URL('../data/artworks.json',import.meta.url),'utf8')).find(a=>a.id==='CANVAS');
- assert.deepEqual(c.spaces,['nightshift']);assert.deepEqual(def.spaces,['wess']);
- for(const arrange of ['both','top']){const l=artworkLayout(c,{arrange,center:1.45,gap:0});assert.equal(l.panels.length,1);assert.equal(l.width,.96);assert.equal(l.total,1.3);}
- const g=canvasGeometry(.96,1.3,.045),p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal;
- for(let i=0;i<p.count;i++){
-  for(const v of [uv.getX(i),uv.getY(i)])assert(v>-1e-6&&v<1+1e-6);
-  if(n.getZ(i)>.5){assert(Math.abs(uv.getX(i)-(p.getX(i)>0?1:0))<1e-6);assert(Math.abs(uv.getY(i)-(p.getY(i)>0?1:0))<1e-6);}
- }
-});

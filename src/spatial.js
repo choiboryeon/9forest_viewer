@@ -62,15 +62,15 @@ export function canPlace(meta, x, y, hx, hy, clearance = .04, vertical) {
 
 // Unlike canPlace's absolute interval, fitPlacement's optional vertical interval
 // is relative to the local floor so every candidate is tested at its own height.
-export function fitPlacement(meta, x, y, hx, hy, vertical) {
+export function fitPlacement(meta, x, y, hx, hy, vertical, clearance = .04) {
   if (![x, y, hx, hy].every(Number.isFinite) || hx < 0 || hy < 0) return null;
   const valid = (px, py) => {
     const floor = floorAt(meta, px, py);
     const interval = vertical ? {bottom: floor + vertical.bottom, top: floor + vertical.top} : undefined;
-    return canPlace(meta, px, py, hx, hy, .04, interval);
+    return canPlace(meta, px, py, hx, hy, clearance, interval);
   };
   if (valid(x, y)) return {x, y};
-  const {regions, obstacles} = geometry(meta), ex = hx + .04, ey = hy + .04;
+  const {regions, obstacles} = geometry(meta), ex = hx + clearance, ey = hy + clearance;
   const xs = new Set([x]), ys = new Set([y]);
   for (const {bounds: b} of [...regions, ...obstacles]) {
     for (const edge of [b[0], b[2]]) { xs.add(edge - ex); xs.add(edge + ex); }

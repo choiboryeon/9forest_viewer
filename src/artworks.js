@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Wall-hung artworks (WESS+, Night Shift). An artwork is a set of paper panels stacked
+// Wall-hung flat artworks (WESS+). An artwork is a set of paper panels stacked
 // vertically on one wall point. Local frame of the built group: origin on the wall
 // surface at floor level, +Y = out of the wall towards the viewer, +Z = up, +X =
 // the viewer's right. `rotation` (deg) is the world angle of the wall normal.
@@ -26,7 +26,7 @@ function shadowTexture(src,aspect){
  shadows.set(src,t);return t;
 }
 
-export function partsOf(def,art){return def.parts.filter(p=>def.parts.length===1||art.arrange==='both'||p.id===art.arrange);}
+export function partsOf(def,art){return def.parts.filter(p=>art.arrange==='both'||p.id===art.arrange);}
 // Total composition height, and each panel's centre (local z above the floor).
 export function artworkLayout(def,art){
  const parts=partsOf(def,art),gap=parts.length>1?art.gap:0;
@@ -36,23 +36,13 @@ export function artworkLayout(def,art){
  return {panels,total,width,bottom:art.center-total/2,top:art.center+total/2};
 }
 
-// Stretched canvas: a box whose sides continue the picture, mirrored at the edge.
-export function canvasGeometry(w,h,d){
- const g=new THREE.BoxGeometry(w,h,d),p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal;
- for(let i=0;i<p.count;i++){
-  const back=p.getZ(i)<0?d:0,x=p.getX(i),y=p.getY(i);
-  uv.setXY(i,(x-Math.abs(n.getX(i))*Math.sign(x)*back)/w+.5,(y-Math.abs(n.getY(i))*Math.sign(y)*back)/h+.5);
- }
- return g;
-}
-
 export function buildArtwork(def,art){
  const root=new THREE.Group(),{panels}=artworkLayout(def,art);
  for(const p of panels){
   // PlaneGeometry faces +Z: stand it up (X 90°) and turn it to face +Y (Z 180°) so the
   // image is upright and its right edge is on the viewer's right (local -X).
-  const paper=new THREE.Mesh((p.depth_m?canvasGeometry(p.width_m,p.height_m,p.depth_m):new THREE.PlaneGeometry(p.width_m,p.height_m)).rotateX(Math.PI/2).rotateZ(Math.PI),new THREE.MeshStandardMaterial({map:texture(p.image),alphaTest:.5,roughness:.93,metalness:0,side:THREE.FrontSide}));
-  paper.position.set(0,WALL_OFFSET+(p.depth_m||0)/2,p.z);paper.castShadow=true;paper.receiveShadow=true;paper.name=`${def.id}_${p.id}`;paper.userData.artPanel=p.id;
+  const paper=new THREE.Mesh(new THREE.PlaneGeometry(p.width_m,p.height_m).rotateX(Math.PI/2).rotateZ(Math.PI),new THREE.MeshStandardMaterial({map:texture(p.image),alphaTest:.5,roughness:.93,metalness:0,side:THREE.FrontSide}));
+  paper.position.set(0,WALL_OFFSET,p.z);paper.castShadow=true;paper.receiveShadow=true;paper.name=`${def.id}_${p.id}`;paper.userData.artPanel=p.id;
   const shade=shadowTexture(p.image,p.width_m/p.height_m),pad=shade.userData.pad;
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(p.width_m*(1+pad*2),p.height_m+p.width_m*pad*2).rotateX(Math.PI/2).rotateZ(Math.PI),new THREE.MeshBasicMaterial({map:shade,transparent:true,opacity:.34,depthWrite:false}));
   contact.position.set(0,.0012,p.z-.008);contact.renderOrder=1;contact.raycast=()=>{};contact.userData.viewerOnly=true;
