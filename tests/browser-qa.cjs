@@ -67,10 +67,10 @@ async function exerciseSpace(id, type) {
   near(item.rotation, 35, `${id} rotation edit`);
   near(item.tiltX, -10, `${id} tilt X edit`);
   near(item.tiltY, 15, `${id} tilt Y edit`);
-  for (const mode of ['rod', 'hang', 'plinth', 'floor']) {
+  for (const mode of ['rod', 'legs', 'hang', 'plinth', 'floor']) {
     await page.locator(`[data-mode="${mode}"]`).click();
     assert.equal((await last(page)).mode, mode);
-    if (mode === 'rod' || mode === 'hang') {
+    if (['rod', 'legs', 'hang'].includes(mode)) {
       await number('#height', .7);
       near((await last(page)).height, .7, `${id} ${mode} height`);
     }

@@ -8,6 +8,7 @@ import {TRESTLE,trestleTable} from './trestle.js';
 import {buildCanvas,upgradeCanvas} from './canvas.js';
 import {FOLD_HULL,buildFold} from './fold.js';
 import {VENT_HULL,buildVentPipe} from './ventpipe.js';
+import {buildLegs,legExtent,planLegs} from './legs.js';
 import {addPrints,buildPrints,isPrint,printsOn} from './prints.js';
 import {SINK_HULL,buildSinkStand} from './sinkstand.js';
 import {HUBCAP_HULL,buildHubcap} from './hubcap.js';
@@ -60,12 +61,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const round=v=>Math.round(v*100)/100;
 const roofZ=y=>meta.roof_type==='flat'?meta.ceiling_m:eave+(H-eave)*(y<=ridgeY?y/ridgeY:(D-y)/(D-ridgeY));
-const MODE={floor:'바닥 직접',plinth:'낮은 좌대',rod:'봉 좌대',hang:'천장 행잉',stand:'스피커 스탠드',free:'자유 높이'};
+const MODE={floor:'바닥 직접',plinth:'낮은 좌대',legs:'각목 다리',rod:'봉 좌대',hang:'천장 행잉',stand:'스피커 스탠드',free:'자유 높이'};
 // Furniture stands on the floor, except pieces marked `free`: those take every mount, plus
 // 'free' - any height with no support drawn, e.g. hung on a wall.
 const onFloorOnly=o=>!!o?.furniture&&!o.free;
-const modesOf=o=>onFloorOnly(o)?['floor']:isPrint(o)?['floor','free','plinth']:o.free?['free','floor','plinth','rod','hang']:Object.keys(MODE).filter(k=>k!=='free');
-const minHeight=it=>it.mode==='free'?.02:.30;
+const modesOf=o=>onFloorOnly(o)?['floor']:isPrint(o)?['floor','free','plinth']:o.free?['free','floor','plinth','legs','rod','hang']:Object.keys(MODE).filter(k=>k!=='free');
+const minHeight=it=>it.mode==='free'?.02:it.mode==='legs'?.05:.30;
 const upgradeLayout=data=>upgradeCanvas(data,(input.furniture||[]).find(o=>o.id==='CANVAS'));
 const GEAR_RECS={K8:['stand','삼각 스탠드 포함 · 높이 조절'],MIXER:['floor','컨트롤 데스크 위 · XLR로 스피커 2대와 발표 노트북 연결'],PROJECTOR:['floor','투사 벽 가까이 바닥 설치 · 0.3:1'],DESK:['floor','관객 기준 화면 왼쪽 · 관객을 향해 30°'],CHAIR:['floor','데스크 앞 · 등받이 반대쪽이 정면'],STREAM_DESK:['floor','화면 오른쪽에 90° · 모니터가 벽을 향함'],CAMERA:['floor','객석 뒤 · 렌즈가 화면을 향하게'],FOLDING:['floor','화면 앞에 자유롭게'],GUITAR:['floor','관객 기준 화면 오른쪽 · 객석을 향해']};
 const RECS={CTA:['floor','바닥에 놓기'],CANVAS:['free','벽에 걸린 높이로 띄우기'],FOLD:['floor','삼각 발판으로 바닥에 세우기'],VENT:['floor','나무 좌대로 바닥에 세우기'],SINK:['floor','나무 좌대로 바닥에 세우기'],BOOKS:['floor','테이블 위에 놓기'],BOOKW:['floor','테이블 위에 놓기'],BOOKB:['floor','테이블 위에 놓기'],LEAF:['floor','테이블 위에 놓기'],
@@ -292,9 +293,23 @@ function startWalk(){
 function stopWalk(restore=true){if(!walkState)return;const state=walkState;if(state.pointer&&renderer.domElement.hasPointerCapture(state.pointer.id))renderer.domElement.releasePointerCapture(state.pointer.id);walkState=null;const roof=$('#roof'),walls=$('#walls');roof.checked=state.visibility.roof;walls.checked=state.visibility.walls;roof.disabled=state.visibility.roofDisabled;walls.disabled=state.visibility.wallsDisabled;$('.stage').dataset.walk='false';$('#walk-panel').hidden=true;$('#walk-start').textContent='워킹 시뮬레이션';$('#walk-start').setAttribute('aria-pressed','false');updateSelectionBox();if(restore)setView(state.returnView);}
 
 function modelFor(type){if(meshes.has(type))return meshes.get(type).clone(true);const o=byId.get(type),root=isGear()?gearModel(type):o.model==='canvas'?buildCanvas(o):o.model==='fold'?buildFold(o):o.model==='hubcap'?buildHubcap(o):isPrint(o)?buildPrints(o):o.model==='sinkstand'?buildSinkStand():o.model==='ventpipe'?buildVentPipe(input.objects.find(r=>r.id==='R03')):o.kind==='trestle'?trestleTable():o.furniture?tableModel(o.dimensions_m.width,o.dimensions_m.depth,o.dimensions_m.height):new THREE.Group();for(const m of o.meshes||[]){let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(m.vertices,3));g.setIndex(m.faces);if(m.flat)g=g.toNonIndexed();g.computeVertexNormals();const mat=new THREE.MeshStandardMaterial({color:m.color||'#9a9f98',metalness:m.metalness??.4,roughness:m.roughness??.6,side:THREE.DoubleSide,flatShading:!!m.flat});const mesh=new THREE.Mesh(g,mat);mesh.name=m.name||'';mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);}meshes.set(type,root);return root.clone(true);}
-function orientation(item){const o=byId.get(item.type),s=o.dimensions_m,base=item.type==='R07'&&item.mode==='hang'?90:0,euler=new THREE.Euler((item.tiltX+base)*Math.PI/180,item.tiltY*Math.PI/180,item.rotation*Math.PI/180,'ZYX'),quaternion=new THREE.Quaternion().setFromEuler(euler),box=new THREE.Box3().makeEmpty();for(const x of [-s.width/2,s.width/2])for(const y of [-s.depth/2,s.depth/2])for(const z of [-s.height/2,s.height/2])box.expandByPoint(new THREE.Vector3(x,y,z).applyQuaternion(quaternion));let low=box.min.z,high=box.max.z;const hull=o.model==='cta'?CTA_OUTLINE.flatMap(([x,y])=>[-1,1].map(k=>[x,y,k*s.height/2])):o.model==='fold'?FOLD_HULL:o.model==='hubcap'?HUBCAP_HULL:o.model==='sinkstand'?SINK_HULL:o.model==='ventpipe'?VENT_HULL:null;if(hull){const zs=hull.map(p=>new THREE.Vector3(...p).applyQuaternion(quaternion).z);low=Math.min(...zs);high=Math.max(...zs);}return {quaternion,low,size:{width:box.max.x-box.min.x,depth:box.max.y-box.min.y,height:high-low}};}
+const hullOf=o=>{const s=o.dimensions_m;return o.model==='cta'?CTA_OUTLINE.flatMap(([x,y])=>[-1,1].map(k=>[x,y,k*s.height/2])):o.model==='fold'?FOLD_HULL:o.model==='hubcap'?HUBCAP_HULL:o.model==='sinkstand'?SINK_HULL:o.model==='ventpipe'?VENT_HULL:null;};
+// Timber legs depend on the shape and tilt only, so the last plan per type is kept while dragging.
+const legPlans=new Map(),surfaces=new Map();
+function surfaceOf(type){
+ if(surfaces.has(type))return surfaces.get(type);
+ const o=byId.get(type),hull=hullOf(o),seen=new Map();let list=hull?.map(p=>new THREE.Vector3(...p));
+ if(!list){const model=modelFor(type),v=new THREE.Vector3();model.updateMatrixWorld(true);model.traverse(m=>{const p=m.isMesh&&m.geometry.attributes.position;if(!p)return;for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);v.z-=o.dimensions_m.height/2;seen.set([v.x,v.y,v.z].map(n=>Math.round(n*500)).join(),v.clone());}});list=[...seen.values()];}
+ surfaces.set(type,list);return list;
+}
+function legPlan(item){
+ const key=item.tiltX+','+item.tiltY,old=legPlans.get(item.type);if(old?.key===key)return old.plan;
+ const {quaternion}=orientation({...item,rotation:0}),plan=planLegs(surfaceOf(item.type).map(p=>p.clone().applyQuaternion(quaternion)));
+ legPlans.set(item.type,{key,plan});return plan;
+}
+function orientation(item){const o=byId.get(item.type),s=o.dimensions_m,base=item.type==='R07'&&item.mode==='hang'?90:0,euler=new THREE.Euler((item.tiltX+base)*Math.PI/180,item.tiltY*Math.PI/180,item.rotation*Math.PI/180,'ZYX'),quaternion=new THREE.Quaternion().setFromEuler(euler),box=new THREE.Box3().makeEmpty();for(const x of [-s.width/2,s.width/2])for(const y of [-s.depth/2,s.depth/2])for(const z of [-s.height/2,s.height/2])box.expandByPoint(new THREE.Vector3(x,y,z).applyQuaternion(quaternion));let low=box.min.z,high=box.max.z;const hull=hullOf(o);if(hull){const zs=hull.map(p=>new THREE.Vector3(...p).applyQuaternion(quaternion).z);low=Math.min(...zs);high=Math.max(...zs);}return {quaternion,low,size:{width:box.max.x-box.min.x,depth:box.max.y-box.min.y,height:high-low}};}
 function displaySize(item){return orientation(item).size;}
-function foot(item){const s=displaySize(item);return item.type==='K8'&&item.mode==='stand'?{hx:.37,hy:.37}:{hx:s.width/2,hy:s.depth/2};}
+function foot(item){const s=displaySize(item);return item.type==='K8'&&item.mode==='stand'?{hx:.37,hy:.37}:item.mode==='legs'?(l=>({hx:Math.max(l.hx,s.width/2),hy:Math.max(l.hy,s.depth/2)}))(legExtent(legPlan(item),item.rotation)):{hx:s.width/2,hy:s.depth/2};}
 function signedAngle(value){const n=Number(value);return Number.isFinite(n)?((n+180)%360+360)%360-180:0;}
 function normalize(item){
  const o=byId.get(item.type);if(!o)return null;
@@ -351,6 +366,7 @@ const lift=mode==='hang'?.65:mode==='rod'?.35:.28,shadow=new THREE.Mesh(new THRE
 shadow.position.set(mode==='hang'?.15:.035,.035,.006);if(!isGear()&&deskUnder(item)){shadow.position.set(.004,.004,z+.0006);shadow.scale.set((w+.05)/Math.max(.45,w+lift),(d+.05)/Math.max(.45,d+lift),1);}shadow.renderOrder=1;shadow.raycast=()=>{};if(mode!=='free')group.add(shadow);else{shadow.geometry.dispose();shadow.material.dispose();}
 if(isGear()&&['K8','MIXER','PROJECTOR','CAMERA'].includes(item.type)){const ring=new THREE.Mesh(new THREE.RingGeometry(item.type==='K8'?.32:.23,item.type==='K8'?.35:.26,40),new THREE.MeshBasicMaterial({color:item.type==='PROJECTOR'?0x81c8df:item.type==='MIXER'?0x93c9a4:0xe4ae78,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}));ring.position.z=z+.002;ring.renderOrder=2;ring.userData.viewerOnly=true;group.add(ring);}
 if(mode==='plinth'){const ph=Math.max(.01,z-.04);put(new THREE.BoxGeometry(w+.10,d+.10,ph),soft,0,0,ph/2+.01);put(new THREE.BoxGeometry(w+.14,d+.14,.018),dark,0,0,.014);}
+if(mode==='legs')group.add(buildLegs(legPlan(item),z-orientation(item).low,item.rotation));
 if(mode==='rod'){const r=clamp(Math.max(w,d)*.25,.11,.25);put(new THREE.CylinderGeometry(r,r,.035,40),dark,0,0,.018);put(new THREE.CylinderGeometry(.015,.015,Math.max(.02,z-.035),16),dark,0,0,z/2+.015);put(new THREE.CylinderGeometry(clamp(Math.min(w,d)*.25,.08,.17),clamp(Math.min(w,d)*.25,.08,.17),.025,40),soft,0,0,z-.014);}
 if(mode==='stand'){put(new THREE.CylinderGeometry(.0175,.0175,Math.max(.05,z-.18),12),dark,0,0,z/2+.09);put(new THREE.CylinderGeometry(.025,.025,.12,12),soft,0,0,z-.30);for(const a of [0,2*Math.PI/3,4*Math.PI/3]){const end=new THREE.Vector3(Math.cos(a)*.32,Math.sin(a)*.32,.03),start=new THREE.Vector3(0,0,.52),dir=end.clone().sub(start),leg=put(new THREE.CylinderGeometry(.014,.017,dir.length(),10),dark,(end.x+start.x)/2,(end.y+start.y)/2,(end.z+start.z)/2);leg.rotation.setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));}}
 if(mode==='hang'){const top=z+s.height,anchor=roofZ(item.y)-floorAt(meta,item.x,item.y)-.07,span=w>.65?clamp(w*.25,.15,.38):0,lines=span?[-span,span]:[0];for(const x of lines){const h=Math.max(.03,anchor-top);put(new THREE.CylinderGeometry(.0035,.0035,h,8),dark,x,0,top+h/2);put(new THREE.SphereGeometry(.018,10,8),dark,x,0,anchor);}}
@@ -442,12 +458,12 @@ function renderInspector(){
  const art=selectedArtwork();if(art){renderArtworkInspector(art);return;}
  const el=$('#inspector'),it=selectedItem();
  if(!it){el.innerHTML='<div class="right-empty"><h3>사물을 선택하세요</h3><ol><li>왼쪽 목록에서 사물을 추가합니다.</li><li>공간 안에서 끌어 위치를 바꿉니다.</li><li>거치 방식과 회전 방향을 설정합니다.</li></ol><p class="mini-note">마지막 배치는 이 브라우저에 자동 저장됩니다. 다른 컴퓨터로 옮길 때는 상단의 배치 저장을 사용하세요.</p></div>';return;}
- const o=byId.get(it.type),rec=recommended(it.type),mounted=['rod','hang','free'].includes(it.mode),low=minHeight(it).toFixed(2);
+ const o=byId.get(it.type),rec=recommended(it.type),mounted=['legs','rod','hang','free'].includes(it.mode),low=minHeight(it).toFixed(2);
  const max=round(Math.max(.30,roofZ(it.y)-floorAt(meta,it.x,it.y)-displaySize(it).height-.20));
  const axes=o.furniture&&!o.model?[['rotation','수평 Z',0,360]]:[['rotation','수평 Z',0,360],['tiltX','앞뒤 X',-180,180],['tiltY','좌우 Y',-180,180]];
  const rotationRows=axes.map(([key,label,min,maxAngle])=>`<div class="axis-row"><label for="${key}">${label}</label><input id="${key}-range" type="range" min="${min}" max="${maxAngle}" step="5" value="${round(it[key])}" aria-label="${label} 회전"><input id="${key}" type="number" min="${min}" max="${maxAngle}" step="1" value="${round(it[key])}" aria-label="${label} 각도"></div>`).join('');
  el.innerHTML=`<div class="inspector">${o.photo?`<img class="object-photo"${['canvas','fold','ventpipe','sinkstand','hubcap','bookstack','book','leaflets'].includes(o.model)?' style="object-fit:contain"':''} src="${o.photo}" alt="${esc(o.title)} 참고 사진">`:''}<div class="object-title"><h3>${esc(o.title)}</h3><span class="badge">${esc(o.id)}</span></div><span class="control-label">거치 방식</span><div class="mode-grid">${modesOf(o).map(k=>[k,MODE[k]]).map(([k,v])=>`<button data-mode="${k}" aria-pressed="${it.mode===k}">${v}</button>`).join('')}</div><p class="recommend">${o.mount?`<strong>${esc(o.mount)}</strong> · ${esc(o.note)}`:`<strong>추천: ${esc(MODE[rec[0]])}</strong> · ${esc(rec[1])}`}</p><div class="rule"></div><div class="rotation-head"><span class="control-label">사물 회전 (°)</span><button id="reset-rotation">초기화</button></div><div class="rotation-controls">${rotationRows}</div><div class="rule"></div><div class="coord-grid"><div class="field"><label for="pos-x">좌우 X (m)</label><input id="pos-x" type="number" min="${bounds.min[0]}" max="${bounds.max[0]}" step="0.05" value="${round(it.x).toFixed(2)}"></div><div class="field"><label for="pos-y">앞뒤 Y (m)</label><input id="pos-y" type="number" min="${bounds.min[1]}" max="${bounds.max[1]}" step="0.05" value="${round(it.y).toFixed(2)}"></div><div class="field full"><label for="height">바닥 위 하단 높이 (m)</label><input id="height" type="number" min="${low}" max="${max}" step="0.05" value="${round(it.height).toFixed(2)}" ${mounted?'':'disabled'}></div>${mounted?`<div class="field full"><input id="height-range" class="range" type="range" min="${low}" max="${max}" step="0.01" value="${round(it.height).toFixed(2)}"></div>`:''}${it.mode==='plinth'?`<div class="field full"><label for="plinth-h">좌대 높이 (m)</label><input id="plinth-h" type="number" min="${PLINTH.min}" max="${PLINTH.max}" step="0.05" value="${round(it.plinth).toFixed(2)}"></div>`:''}</div><p id="collision-note" class="micro" style="color:#a15e3f" ${occupied(it)?'':'hidden'}>다른 사물과 바닥 면적이 겹칩니다.</p><div class="row-actions"><button id="duplicate">복제</button><button id="remove" class="danger">배치에서 제거</button></div><p class="mini-note">모델 크기 ${o.dimensions_m.width.toFixed(2)} × ${o.dimensions_m.depth.toFixed(2)} × ${o.dimensions_m.height.toFixed(2)} m · 위치는 공간 안쪽 기준</p></div>`;
- for(const b of el.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{it.mode=b.dataset.mode;syncItem(it);});
+ for(const b of el.querySelectorAll('[data-mode]'))b.addEventListener('click',()=>{const from=it.mode;it.mode=b.dataset.mode;if(it.mode==='legs'&&(from==='floor'||from==='plinth'))it.height=from==='plinth'?it.plinth:.3;syncItem(it);});
  for(const [id,key] of [['pos-x','x'],['pos-y','y'],['height','height'],['plinth-h','plinth']]){const inp=$('#'+id);inp?.addEventListener('change',()=>{const riders=ridersOf(it);it[key]=Number(inp.value);syncItem(it,riders);});}
  $('#height-range')?.addEventListener('input',e=>{it.height=Number(e.target.value);normalize(it);drawItem(it);$('#height').value=it.height.toFixed(2);});
  $('#height-range')?.addEventListener('change',()=>syncItem(it));
@@ -502,7 +518,7 @@ function validateDucts(list){if(!Array.isArray(list)||list.length>20)throw Error
 function ductExtent(d){const a=d.rotation*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));return {hx:(d.W*c+d.D*s)/2,hy:(d.W*s+d.D*c)/2};}
 // World point -> the generator's Y-up frame (x right, y up, z = -region Y).
 function ductLocal(d,x,y,z){const a=d.rotation*Math.PI/180,dx=x-d.x,dy=y-d.y;return [dx*Math.cos(a)+dy*Math.sin(a),z-floorAt(meta,d.x,d.y),dx*Math.sin(a)-dy*Math.cos(a)];}
-function itemBox(it){const s=displaySize(it),{hx,hy}=foot(it),bottom=baseZ(it),z=floorAt(meta,it.x,it.y);return {x0:it.x-hx,x1:it.x+hx,y0:it.y-hy,y1:it.y+hy,z0:z+(it.mode==='plinth'||it.mode==='rod'?0:bottom),z1:z+bottom+s.height};}
+function itemBox(it){const s=displaySize(it),{hx,hy}=foot(it),bottom=baseZ(it),z=floorAt(meta,it.x,it.y);return {x0:it.x-hx,x1:it.x+hx,y0:it.y-hy,y1:it.y+hy,z0:z+(['plinth','legs','rod'].includes(it.mode)?0:bottom),z1:z+bottom+s.height};}
 function ductBox(d,b){const p=[];for(const x of [b.x0,b.x1])for(const y of [b.y0,b.y1])for(const z of [b.z0,b.z1])p.push(ductLocal(d,x,y,z));const lo=i=>Math.min(...p.map(v=>v[i])),hi=i=>Math.max(...p.map(v=>v[i]));return {x0:lo(0),x1:hi(0),y0:lo(1),y1:hi(1),z0:lo(2),z1:hi(2)};}
 function ductTouches(d,it){if(!d.plan)return false;const b=ductBox(d,itemBox(it));return d.plan.samples.some(([x,y,z,r])=>x>b.x0-r&&x<b.x1+r&&y>b.y0-r&&y<b.y1+r&&z>b.z0-r&&z<b.z1+r);}
 function ductConflicts(d){return items.filter(it=>ductTouches(d,it));}
