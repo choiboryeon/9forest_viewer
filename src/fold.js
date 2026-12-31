@@ -20,7 +20,8 @@ export const FOLD_HULL=[
 ].map(([x,y,z])=>[x-CX,y-CY,z-FOLD_SIZE.height/2]);
 
 // The 400 mm opening: middle of its collar's rim and the way out, in the model's own frame.
-export const FOLD_HOLE={at:new THREE.Vector3(FOLD.opening.x-CX,-FOLD.opening.out-CY,FOLD.lift+FOLD.opening.z),dir:new THREE.Vector3(0,-1,0),sill:FOLD.lift};
+export const FOLD_HOLE={at:new THREE.Vector3(FOLD.opening.x-CX,-FOLD.opening.out-CY,FOLD.lift+FOLD.opening.z),dir:new THREE.Vector3(0,-1,0)};
+export const FOLD_FEET=FOLD.feet.map(([x,y])=>[x-CX,y-CY,-FOLD_SIZE.height/2]);
 export function buildFold(def){
  const root=new THREE.Group(),body=new THREE.Group(),{front:W,height:H,lift,opening:o,port,knob}=FOLD;body.position.set(-CX,-CY,0);root.add(body);
  const load=src=>{const t=new THREE.TextureLoader().load(src);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};

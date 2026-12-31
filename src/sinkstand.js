@@ -22,7 +22,9 @@ const lo=[0,1,2].map(i=>Math.min(...solid.map(p=>p[i]))),hi=[0,1,2].map(i=>Math.
 export const SINK_SIZE={width:hi[0]-lo[0],depth:hi[1]-lo[1],height:hi[2]-lo[2]};
 export const SINK_HULL=solid.map(p=>p.map((v,i)=>v-mid[i]));
 // Drain hole, 160 mm across: centre behind the bowl and the way out of it, in the model's own frame.
-export const SINK_HOLE={at:new THREE.Vector3(D.x,D.y,-K.bowl-.021).applyMatrix4(frame).add(new THREE.Vector3(-mid[0],-mid[1],S.foot)),dir:new THREE.Vector3(0,0,-1).transformDirection(frame),sill:S.foot+T};
+export const SINK_HOLE={at:new THREE.Vector3(D.x,D.y,-K.bowl-.021).applyMatrix4(frame).add(new THREE.Vector3(-mid[0],-mid[1],S.foot)),dir:new THREE.Vector3(0,0,-1).transformDirection(frame),
+ // The hole goes right through: a duct can also come out of the bowl.
+ front:new THREE.Vector3(D.x,D.y,-K.bowl-.008).applyMatrix4(frame).add(new THREE.Vector3(-mid[0],-mid[1],S.foot)),depth:K.bowl};
 // Bowl opening traced from the straightened front photo, anticlockwise, millimetres.
 const OPENING=[[130,45],[230,43],[330,45],[375,60],[405,90],[416,130],[419,220],[428,265],[450,300],[475,335],[492,380],[500,440],[499,490],[485,545],[460,595],[437,633],[424,675],[422,720],[421,780],[410,815],[385,840],[345,852],[240,854],[150,852],[100,838],[65,808],[52,765],[47,690],[44,400],[43,130],[55,90],[85,58]];
 

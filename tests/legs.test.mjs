@@ -31,3 +31,9 @@ test('an underside without clear corners gets a level frame',()=>{
  const pts=[[-.2,-.03],[.22,-.14],[.22,.14],[-.2,.03]].flatMap(([x,y])=>[0,.2].map(z=>new THREE.Vector3(x,y,z))),p=planLegs(pts);
  assert.equal(p.rails.length,3);assert.equal(p.legs.length,4);near(p.at(.2,.1),0);
 });
+test('the folded panel stands on three legs, one under each foot',async()=>{
+ const {FOLD,FOLD_HULL,FOLD_FEET}=await import('../src/fold.js'),V=v=>new THREE.Vector3(...v),p=planLegs(FOLD_HULL.map(V),FOLD_FEET.map(V));assert.equal(p.legs.length,3);assert.equal(p.rails.length,0);
+ const xs=FOLD.corners.map(c=>c[0]),ys=FOLD.corners.map(c=>c[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+ for(const [x,y] of FOLD.feet)assert.ok(p.legs.some(l=>Math.hypot(l[0]-x+cx,l[1]-y+cy)<.001));
+ assert.notEqual(planLegs(FOLD_HULL.map(v=>V(v).applyEuler(new THREE.Euler(Math.PI/2,0,0))),FOLD_FEET.map(v=>V(v).applyEuler(new THREE.Euler(Math.PI/2,0,0)))).legs.length,0);
+});

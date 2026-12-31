@@ -18,7 +18,7 @@ export const VENT_HULL=[
 ].map(([x,y,z])=>[x-CX,y,z-VENT_SIZE.height/2]);
 
 // Lower end of the 120 mm pipe. The duct slips 45 mm over it.
-export const VENT_HOLE={at:new THREE.Vector3(V.right-CX,0,V.foot+V.end+.045),dir:new THREE.Vector3(0,0,-1),sill:0};
+export const VENT_HOLE={at:new THREE.Vector3(V.right-CX,0,V.foot+V.end+.045),dir:new THREE.Vector3(0,0,-1)};
 export function buildVentPipe(vent){
  const root=new THREE.Group(),body=new THREE.Group();body.position.set(-CX,0,V.foot);root.add(body);
  const std=(color,roughness,metalness=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness,metalness,...extra});

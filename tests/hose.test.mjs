@@ -25,3 +25,12 @@ test('a duct without its piece is still drawn, and stays in the room',()=>{
  const o=defs[0],R=o.dimensions_m.width/2,g=buildHose(o,null,V(.3,.3,R),V(-1,0,0),{bounds:[0,0,6,4.6]}),b=new THREE.Box3().setFromObject(g,true);
  assert.ok(g.userData.length>.8);assert.ok(b.min.x>-.02&&b.min.y>-.02&&b.min.z>-.01);
 });
+test('a duct is led round a panel instead of through it',async()=>{
+ const {routeHose}=await import('../src/hose.js'),{Cloud,penetration}=await import('../src/hose-route.js'),pts=[];
+ for(let x=1.4;x<=2.6;x+=.03)for(let z=0;z<=1.4;z+=.03)pts.push([x,2,z]);
+ const R=.085,hole={at:V(2,1,.5),dir:V(0,1,0)},end=V(2,3.2,R),r=routeHose([hole],end,V(0,1,0),R,pts,{bounds:[0,0,4,4]});
+ assert.ok(r.hit<.015,`cuts in by ${r.hit}`);assert.ok(penetration(r.path,new Cloud(pts),R)<.015);near(r.path[0].distanceTo(hole.at),0);near(r.path.at(-1).distanceTo(end),0);
+});
+test('a duct leaves the sink on the side where its mouth lies',()=>{
+ const {at,dir,front}=HOLES.SINK;assert.ok(dir.y>.5);assert.ok(front.distanceTo(at)<.02);
+});

@@ -47,8 +47,10 @@ function narrowest(p,centre){
  }
  return best;
 }
-export function planLegs(points){
+// `feet`, when the piece has its own: with all of them on the resting face, each gets a leg.
+export function planLegs(points,feet=[]){
  const {at,corners,centre}=restingFace(points),base=narrowest(corners,centre),timber=Math.max(.028,Math.min(.045,base.width*.12));
+ if(feet.length>2&&feet.every(f=>Math.abs(f.z-at(f.x,f.y))<.004))return {at,legs:feet.map(f=>[f.x,f.y]),rails:[],timber,angle:Math.atan2(base.u[1],base.u[0])};
  let box=base,uneven=false;
  if(box.width>=.14){
   const perimeter=corners.reduce((s,a,i)=>s+length(a,corners[(i+1)%corners.length]),0),round=corners.length>6&&4*Math.PI*area(corners)/perimeter**2>.93;

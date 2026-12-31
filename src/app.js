@@ -6,8 +6,9 @@ import {floorAt,fitPlacement,canPlace} from './spatial.js';
 import {gearModel,tableModel} from './gear.js';
 import {TRESTLE,trestleTable} from './trestle.js';
 import {buildCanvas,upgradeCanvas} from './canvas.js';
-import {FOLD_HULL,buildFold} from './fold.js';
+import {FOLD_HULL,buildFold,FOLD_FEET} from './fold.js';
 import {VENT_HULL,buildVentPipe} from './ventpipe.js';
+import {sampleSurface} from './hose-route.js';
 import {HOLES,buildHose,buildHoseEnd,isHose} from './hose.js';
 import {buildLegs,legExtent,planLegs} from './legs.js';
 import {addPrints,buildPrints,isPrint,printsOn} from './prints.js';
@@ -257,7 +258,7 @@ function setView(v){
  for(const b of $$('[data-view]')){b.setAttribute('aria-pressed',String(b.dataset.view===v));if(['A','B','C','D'].includes(b.dataset.view))b.textContent=room.viewLabels?.[b.dataset.view]||`${b.dataset.view}면`;}
  $('#stage-title').textContent=`${spaceName()} · ${names[v]}`;
  $('#stage-subtitle').textContent=isSunken()?'고천장 공장형 홀 · 16 × 13 m · 리깅 그리드 5.7 m':spaceId==='wess'?'주실 7.920 × 4.565 m · 중앙실 +30 mm':isGear()?'지하 전시장 · 13.95 × 10.75 m · 천고 2.64 m':`${W.toFixed(1)} × ${D.toFixed(1)} m · ${meta.area_m2.toFixed(2)}㎡`;
- const noun=isGear()?'기자재':'사물';$('#hint').textContent=v==='top'?`${noun} 드래그로 이동 · 휠 확대`:v==='3d'?`${noun} 드래그 · 마우스를 올리면 화살표로 한 방향 이동 · 빈 공간 드래그로 회전`:`${noun} 드래그로 이동 · 빈 공간 드래그로 시점 변경`;
+ const noun=isGear()?'기자재':'사물';$('#hint').textContent=v==='top'?`${noun} 드래그로 이동 · 휠 확대`:v==='3d'?`${noun} 드래그 · 클릭하면 화살표 표시 · 빈 공간 드래그로 회전`:`${noun} 드래그로 이동 · 빈 공간 드래그로 시점 변경`;
 }
 
 function walkPoint(path,t){if(path.length<2)return path[0];const lengths=path.slice(1).map((p,i)=>Math.hypot(p[0]-path[i][0],p[1]-path[i][1])),total=lengths.reduce((a,b)=>a+b,0);let distance=total*t;for(let i=0;i<lengths.length;i++){if(distance<=lengths[i]||i===lengths.length-1){const part=lengths[i]?clamp(distance/lengths[i],0,1):1;return [path[i][0]+(path[i+1][0]-path[i][0])*part,path[i][1]+(path[i+1][1]-path[i][1])*part]}distance-=lengths[i]}return path.at(-1);}
@@ -307,7 +308,7 @@ function surfaceOf(type){
 }
 function legPlan(item){
  const key=item.tiltX+','+item.tiltY,old=legPlans.get(item.type);if(old?.key===key)return old.plan;
- const {quaternion}=orientation({...item,rotation:0}),plan=planLegs(surfaceOf(item.type).map(p=>p.clone().applyQuaternion(quaternion)));
+ const {quaternion}=orientation({...item,rotation:0}),turn=p=>p.clone().applyQuaternion(quaternion),plan=planLegs(surfaceOf(item.type).map(turn),byId.get(item.type).model==='fold'?FOLD_FEET.map(p=>turn(new THREE.Vector3(...p))):[]);
  legPlans.set(item.type,{key,plan});return plan;
 }
 function orientation(item){const o=byId.get(item.type),s=o.dimensions_m,base=item.type==='R07'&&(item.mode==='hang'||item.mode==='free')?90:isHose(o)&&item.mode==='free'?-90:0,euler=new THREE.Euler((item.tiltX+base)*Math.PI/180,item.tiltY*Math.PI/180,item.rotation*Math.PI/180,'ZYX'),quaternion=new THREE.Quaternion().setFromEuler(euler),box=new THREE.Box3().makeEmpty();for(const x of [-s.width/2,s.width/2])for(const y of [-s.depth/2,s.depth/2])for(const z of [-s.height/2,s.height/2])box.expandByPoint(new THREE.Vector3(x,y,z).applyQuaternion(quaternion));let low=box.min.z,high=box.max.z;const hull=hullOf(o);if(hull){const zs=hull.map(p=>new THREE.Vector3(...p).applyQuaternion(quaternion).z);low=Math.min(...zs);high=Math.max(...zs);}return {quaternion,low,size:{width:box.max.x-box.min.x,depth:box.max.y-box.min.y,height:high-low}};}
@@ -432,33 +433,44 @@ function updateProjections(){
 }
 // Corrugated ducts: the first duct of a size joins the first piece with that hole, and so on.
 function hoseHost(it){const o=byId.get(it.type);return items.filter(x=>x.type===o.host)[items.filter(x=>x.type===it.type).indexOf(it)]||null;}
-function holeOf(host){
- const {at,dir,sill}=HOLES[host.type],model=host.model.children[0];host.root.updateMatrixWorld(true);
- return {at:model.localToWorld(at.clone()),dir:dir.clone().transformDirection(model.matrixWorld),sill:host.mode==='floor'&&!host.tiltX&&!host.tiltY?sill:0};
+function holesOf(host,mouth=null){
+ const {at,dir,front,depth}=HOLES[host.type],model=host.model.children[0];host.root.updateMatrixWorld(true);
+ const out=dir.clone().transformDirection(model.matrixWorld),list=[{at:model.localToWorld(at.clone()),dir:out}];
+ if(front){const p=model.localToWorld(front.clone()),d=out.clone().negate();list.push({at:p,dir:d});if(mouth&&mouth.clone().sub(p).dot(d)>depth)list.reverse();}
+ return list;
 }
-function hoseNote(it){const o=byId.get(it.type),host=hoseHost(it),name=esc(input.furniture.find(f=>f.id===o.host).title);return `${host?`${name}에 연결됨`:`연결할 ${name} 없음 · 바닥에 놓인 관으로 표시`} · 관 길이 약 ${(it.hose?.userData.length||0).toFixed(1)} m`;}
+function hoseNote(it){const o=byId.get(it.type),host=hoseHost(it),name=esc(input.furniture.find(f=>f.id===o.host).title);return `${host?`${name}에 연결됨`:`연결할 ${name} 없음 · 바닥에 놓인 관으로 표시`} · ${it.hose?`관 길이 약 ${it.hose.userData.length.toFixed(1)} m${it.hose.userData.hit>.03?' · 지나갈 틈이 좁아 일부 겹칩니다':''}`:'관 계산 중'}`;}
 function clearHose(it){if(!it.hose)return;it.hose.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});it.hose.removeFromParent();it.hose=null;}
-function drawHose(it){
- clearHose(it);const o=byId.get(it.type),host=hoseHost(it),hole=host?.model?holeOf(host):null,floor=floorAt(meta,it.x,it.y),d=o.dimensions_m,R=d.width/2;
- it.root.updateMatrixWorld(true);const model=it.model.children[0],mouth=model.localToWorld(new THREE.Vector3(0,-d.depth/2,R)),out=new THREE.Vector3(0,-1,0).transformDirection(model.matrixWorld);
- // The stand of the host piece lifts the tube where it crosses it.
- let ground=(x,y)=>floorAt(meta,x,y)+.004;
- if(hole?.sill){const r=host.rotation*Math.PI/180,s=byId.get(host.type).dimensions_m,base=ground;ground=(x,y)=>{const dx=x-host.x,dy=y-host.y,lx=dx*Math.cos(r)+dy*Math.sin(r),ly=-dx*Math.sin(r)+dy*Math.cos(r);return base(x,y)+(Math.abs(lx)<s.width/2+.02&&Math.abs(ly)<s.depth/2+.02?hole.sill:0);};}
- const near=[[1,0,W-it.x],[-1,0,it.x],[0,1,D-it.y],[0,-1,it.y]].sort((a,b)=>a[2]-b[2])[0],wall=it.mode==='free'&&near[2]<R+.03?near.slice(0,2):null;
- it.hose=buildHose(o,hole,mouth,out,{ground,bounds:[0,0,W,D],floor,wall});it.hose.position.copy(it.root.position).negate();it.root.add(it.hose);
+// Surface samples of everything a duct must go round, kept until the thing is drawn anew.
+const samples=new WeakMap();let builtSamples=null;
+function roomSamples(){
+ const list=[];
+ for(const it of items){if(!it.root||isHose(byId.get(it.type)))continue;if(!samples.has(it.root))samples.set(it.root,sampleSurface(it.root));for(const p of samples.get(it.root))list.push(p);}
+ if(builtSamples?.meta!==meta){const points=[],G=.05;for(const o of meta.obstacles||[]){const [x0,y0,x1,y1]=o.bounds,z0=o.minZ??0,z1=Math.min(o.maxZ??2.6,2.8),n=(a,b)=>Math.max(1,Math.ceil((b-a)/G));const nx=n(x0,x1),ny=n(y0,y1),nz=n(z0,z1);for(let i=0;i<=nx;i++)for(let j=0;j<=ny;j++)for(let k=0;k<=nz;k++)if(!i||!j||!k||i===nx||j===ny||k===nz)points.push([x0+(x1-x0)*i/nx,y0+(y1-y0)*j/ny,z0+(z1-z0)*k/nz]);}builtSamples={meta,points};}
+ for(const p of builtSamples.points)list.push(p);return list;
 }
-function drawHoses(type){for(const it of items)if(it.root&&isHose(byId.get(it.type))&&(!type||byId.get(it.type).host===type))drawHose(it);}
+function drawHose(it){
+ clearHose(it);const o=byId.get(it.type),host=hoseHost(it),floor=floorAt(meta,it.x,it.y),d=o.dimensions_m,R=d.width/2;
+ it.root.updateMatrixWorld(true);const model=it.model.children[0],mouth=model.localToWorld(new THREE.Vector3(0,-d.depth/2,R)),out=new THREE.Vector3(0,-1,0).transformDirection(model.matrixWorld);
+ const near=[[1,0,W-it.x],[-1,0,it.x],[0,1,D-it.y],[0,-1,it.y]].sort((a,b)=>a[2]-b[2])[0],wall=it.mode==='free'&&near[2]<R+.03?near.slice(0,2):null;
+ it.hose=buildHose(o,host?.model?holesOf(host,mouth):null,mouth,out,{ground:(x,y)=>floorAt(meta,x,y)+.004,bounds:[0,0,W,D],floor,ceiling:floor+2.6,wall,points:roomSamples()});it.hose.position.copy(it.root.position).negate();it.root.add(it.hose);
+}
+// Ducts are drawn once per frame at most; when some other thing moves, shortly after it rests.
+const dueHoses=new Set();let hoseTimer=0;
+function drawHoses(type){for(const it of items)if(it.root&&isHose(byId.get(it.type))&&(!type||byId.get(it.type).host===type))dueHoses.add(it);}
+function flushHoses(){if(!dueHoses.size)return;const list=[...dueHoses];dueHoses.clear();for(const it of list)if(items.includes(it)&&it.root)drawHose(it);trackRig.invalidateShadows();const line=$('#hose-note'),it=selectedItem();if(line&&it&&isHose(byId.get(it.type)))line.textContent=hoseNote(it);}
+function settleHoses(){clearTimeout(hoseTimer);hoseTimer=setTimeout(()=>drawHoses(),160);}
 // A clear spot for the mouth of a new duct, in front of its hole or as near to that as it fits.
 function hoseSpot(o){
  const host=items.filter(x=>x.type===o.host)[items.filter(x=>x.type===o.id).length];if(!host?.model)return null;
- const {at,dir}=holeOf(host),r=host.rotation*Math.PI/180,flat=Math.hypot(dir.x,dir.y)>.3?Math.atan2(dir.y,dir.x):r,R=o.dimensions_m.width/2;let spare=null;
+ const [{at,dir}]=holesOf(host),r=host.rotation*Math.PI/180,flat=Math.hypot(dir.x,dir.y)>.3?Math.atan2(dir.y,dir.x):r,R=o.dimensions_m.width/2;let spare=null;
  for(const far of [.75+R,.55+R,1.1+R])for(const turn of [0,30,-30,60,-60,90,-90,120,-120,150,-150]){
   const a=flat+turn*Math.PI/180,x=at.x+Math.cos(a)*far,y=at.y+Math.sin(a)*far;if(x<R+.05||y<R+.05||x>W-R-.05||y>D-R-.05)continue;
   const spot={x,y,rotation:round(((a*180/Math.PI+90)%360+360)%360)};if(!occupied({type:o.id,mode:'floor',tiltX:0,tiltY:0,...spot}))return spot;spare??=spot;
  }
  return spare;
 }
-function drawItem(item){if(walkState)stopWalk();if(item.root){const oldFixture=item.root.children[0];oldFixture?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});clearHose(item);objectGroup.remove(item.root);}item.root=new THREE.Group();item.root.name=item.uid;item.root.userData.uid=item.uid;const {quaternion,size,low}=orientation(item),f=fixture(item,size),pivot=new THREE.Group(),model=byId.get(item.type).model==='cta'?(item.piece??=buildCta(byId.get(item.type))):modelFor(item.type);if(isGear())model.traverse(o=>{if(o.isMesh)o.castShadow=item.type!=='K8'||/K8_Moulded|K8_Dark_acoustic_cloth/.test(o.name);});model.position.z=-byId.get(item.type).dimensions_m.height/2;pivot.quaternion.copy(quaternion);pivot.position.z=f.bottom-low;pivot.add(model);item.model=pivot;item.root.add(f.group,pivot);item.root.position.set(item.x,item.y,floorAt(meta,item.x,item.y));objectGroup.add(item.root);item.hose=null;if(isHose(byId.get(item.type)))drawHose(item);else if(HOLES[item.type]&&spaceId==='nightshift')drawHoses(item.type);if(selected===item.uid)updateSelectionBox();updateProjections();trackRig.invalidateShadows();}
+function drawItem(item){if(walkState)stopWalk();if(item.root){const oldFixture=item.root.children[0];oldFixture?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});clearHose(item);objectGroup.remove(item.root);}item.root=new THREE.Group();item.root.name=item.uid;item.root.userData.uid=item.uid;const {quaternion,size,low}=orientation(item),f=fixture(item,size),pivot=new THREE.Group(),model=byId.get(item.type).model==='cta'?(item.piece??=buildCta(byId.get(item.type))):modelFor(item.type);if(isGear())model.traverse(o=>{if(o.isMesh)o.castShadow=item.type!=='K8'||/K8_Moulded|K8_Dark_acoustic_cloth/.test(o.name);});model.position.z=-byId.get(item.type).dimensions_m.height/2;pivot.quaternion.copy(quaternion);pivot.position.z=f.bottom-low;pivot.add(model);item.model=pivot;item.root.add(f.group,pivot);item.root.position.set(item.x,item.y,floorAt(meta,item.x,item.y));objectGroup.add(item.root);item.hose=null;if(isHose(byId.get(item.type)))dueHoses.add(item);else if(spaceId==='nightshift'){if(HOLES[item.type])drawHoses(item.type);settleHoses();}if(selected===item.uid)updateSelectionBox();updateProjections();trackRig.invalidateShadows();}
 function updateSelectionBox(){if(walkState||settingsMode==='lighting'){if(selectionBox)selectionBox.visible=false;return;}const duct=selectedDuct(),art=selectedArtwork(),it=items.find(x=>x.uid===selected)||(art&&{root:art.root,model:art.root})||(duct&&{root:duct.root,model:duct.root.children[0]})||(selected===STATION_UID&&station?.enabled&&stationRoot&&{root:stationRoot,model:stationRoot});if(!it){if(selectionBox)selectionBox.visible=false;return;}it.root.updateMatrixWorld(true);if(!selectionBox){selectionBox=new THREE.BoxHelper(it.model,0xa45b37);selectionBox.material.transparent=true;selectionBox.material.opacity=.62;selectionBox.material.depthTest=false;selectionBox.renderOrder=50;scene.add(selectionBox);}else{selectionBox.visible=true;selectionBox.setFromObject(it.model);}}
 function syncItem(item,riders=ridersOf(item)){if(walkState)stopWalk();if(!normalize(item)){toast(isGear()?"기자재가 공간에 들어가지 않습니다":"사물이 공간에 들어가지 않습니다");return;}drawItem(item);carry(item,riders);if(selected===item.uid){renderInspector();renderPlaced();}persist();}
 function serializeLayout(){return {title:`9FOREST · ${spaceName()} 공간 배치`,version:isGear()?17:4,space_id:spaceId,...(spaceId==='nightshift'?{prints:1}:{}),...(isGear()?{lighting:trackRig.toJSON()}:{}),room_m:{width:W,depth:D,height:H},...(hasDucts()?{ducts:ducts.map(serializeDuct)}:{}),...(hasArtworks()?{artworks:artworks.map(serializeArtwork)}:{}),...(!isGear()&&randomState.seed?{random:{...randomState}}:{}),...(station?{station:{enabled:station.enabled,x:round(station.x),y:round(station.y),rotation:round(station.rotation)}}:{}),items:items.map(({uid,type,mode,x,y,height,plinth,rotation,tiltX,tiltY})=>({type,mode,x,y,height,...(mode==='plinth'?{plinth}:{}),rotation,tiltX,tiltY,...(type==='PROJECTOR'?{projection:projectorRig.settings(uid)}:{})}))};}
@@ -477,7 +489,7 @@ function tableSpot(o){
 }
 function addItem(type,from=null){if(walkState)stopWalk();const o=byId.get(type);if(!o)return;if(items.length>=100){toast('한 공간에 최대 100개까지 배치할 수 있습니다');return;}const spot=!from&&isHose(o)?hoseSpot(o):null,[x,y]=from?(isPrint(o)?[from.x+.13,from.y]:[from.x+.3,from.y+.3]):isPrint(o)&&tableSpot(o)||spot&&[spot.x,spot.y]||(o.start?[o.start.x,o.start.y]:defaultPosition(items.length,type)),mode=from?.mode||recommended(type)[0];const item=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type,mode,x,y,height:from?.height??o.start?.height??1.25,plinth:from?.plinth,rotation:from?.rotation??(isGear()&&type==='PROJECTOR'?180:spot?.rotation??o.start?.rotation??0),tiltX:from?.tiltX??0,tiltY:from?.tiltY??0,projection:from?.projection?structuredClone(from.projection):undefined});if(!item){toast('이 장비를 배치할 수 있는 공간이 없습니다');return;}items.push(item);drawItem(item);select(item.uid);renderCatalog();persist();toast(o.title+' 배치됨');}
 function removeItem(uid){if(walkState)stopWalk();const i=items.findIndex(x=>x.uid===uid);if(i<0)return;const left=ridersOf(items[i]);disposeCta(items[i].piece);items[i].root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(items[i].root);clearHose(items[i]);items.splice(i,1);if(spaceId==='nightshift')drawHoses();for(const {it} of left){normalize(it);drawItem(it);}trackRig.invalidateShadows();updateProjections();selected=null;updateSelectionBox();renderPlaced();renderInspector();persist();toast('배치에서 제거했습니다');}
-function select(uid){selected=uid;if(isGear())setSettingsMode('gear');for(const d of ducts)highlightDuct(d);updateSelectionBox();renderPlaced();renderInspector();}
+function select(uid){selected=uid;gizmoFor(uid);if(isGear())setSettingsMode('gear');for(const d of ducts)highlightDuct(d);updateSelectionBox();renderPlaced();renderInspector();}
 function selectedItem(){return items.find(x=>x.uid===selected);}
 // Night Shift shows what is placed in the catalogue itself instead of in a second list.
 const oneList=()=>spaceId==='nightshift';
@@ -853,17 +865,18 @@ function pointer(e){const r=renderer.domElement.getBoundingClientRect();mouse.se
 function beginWalkPointer(e){if(e.button!==0||walkState.pointer)return;walkState.pointer={id:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);e.preventDefault();}
 function moveWalkPointer(e){const state=walkState,p=state?.pointer;if(!p||e.pointerId!==p.id)return;const dx=e.clientX-p.lastX,dy=e.clientY-p.lastY;if(Math.hypot(e.clientX-p.startX,e.clientY-p.startY)>4&&!state.peek?.dragging){cameraWalk.getWorldDirection(walkDirection);state.peek={dragging:true,yaw:Math.atan2(walkDirection.y,walkDirection.x),pitch:Math.atan2(walkDirection.z,Math.hypot(walkDirection.x,walkDirection.y)),quaternion:cameraWalk.quaternion.clone(),releasedAt:0};}if(state.peek?.dragging){state.peek.yaw-=dx*.004;state.peek.pitch=clamp(state.peek.pitch-dy*.0032,-1.2,1.2);setWalkDirection(state.peek.quaternion,state.peek.yaw,state.peek.pitch);cameraWalk.quaternion.copy(state.peek.quaternion);}p.lastX=e.clientX;p.lastY=e.clientY;e.preventDefault();}
 function endWalkPointer(e){const state=walkState,p=state?.pointer;if(!p||e.pointerId!==p.id)return false;state.pointer=null;if(state.peek?.dragging){state.peek.dragging=false;state.peek.origin=state.peek.quaternion.clone();state.peek.releasedAt=performance.now();}return true;}
-// Hover move gizmo: hovering an object (or duct region) shows double arrows for
+// Move gizmo: clicking an object (or duct region) shows double arrows until the click falls elsewhere, for
 // X (좌우), Y (앞뒤) and Z (위아래 = 거치 높이). Dragging an arrow moves only along it.
 const GIZMO_AXES=[['x',[1,0,0],0xd0533f],['y',[0,1,0],0x4f9a5c],['z',[0,0,1],0x3b78c4]];
 const gizmo=(()=>{const g=new THREE.Group();g.name='move-gizmo';g.visible=false;g.renderOrder=20;g.userData.viewerOnly=true;
- const cone=new THREE.ConeGeometry(.07,.2,18),shaft=new THREE.CylinderGeometry(.018,.018,.5,10),hitGeo=new THREE.CylinderGeometry(.09,.09,1.9,8);
+ const cone=new THREE.ConeGeometry(.07,.2,18),shaft=new THREE.CylinderGeometry(.018,.018,.5,10),hitGeo=new THREE.CylinderGeometry(.09,.09,.75,8);
  for(const [axis,dir,color] of GIZMO_AXES){const arm=new THREE.Group();arm.userData.axis=axis;const mat=new THREE.MeshBasicMaterial({color,depthTest:false,transparent:true,opacity:.9});
   for(const sign of [1,-1]){const s=new THREE.Mesh(shaft,mat);s.position.y=sign*.5;const c=new THREE.Mesh(cone,mat);c.position.y=sign*.85;if(sign<0)c.rotation.z=Math.PI;for(const m of [s,c]){m.renderOrder=20;m.raycast=()=>{};arm.add(m);}}
-  const hit=new THREE.Mesh(hitGeo,new THREE.MeshBasicMaterial({visible:false}));hit.userData.axis=axis;arm.add(hit);
+  // The middle stays free, so the object itself can still be grabbed there.
+  for(const sign of [1,-1]){const hit=new THREE.Mesh(hitGeo,new THREE.MeshBasicMaterial({visible:false}));hit.position.y=sign*.6;hit.userData.axis=axis;arm.add(hit);}
   arm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...dir));arm.userData.mat=mat;g.add(arm);}
  scene.add(g);return g;})();
-let gizmoTarget=null,gizmoHideTimer=0;
+let gizmoTarget=null;
 const gizmoPoint=new THREE.Vector3(),gizmoBox=new THREE.Box3();
 function gizmoEnabled(){return !walkState&&settingsMode!=='lighting'&&$('#render-panel').hidden;}
 function hasHeight(it){return !!it&&!onFloorOnly(byId.get(it.type))&&!deskUnder(it)&&(!isGear()||it.mode==='stand');}
@@ -871,7 +884,7 @@ const onPlinth=it=>it.mode==='floor'||it.mode==='plinth';
 function gizmoCentre(t){if(t.duct)return gizmoPoint.set(t.duct.x,t.duct.y,floorAt(meta,t.duct.x,t.duct.y)+Math.min(t.duct.H/2,1.2));gizmoBox.setFromObject(t.item.model||t.item.root);return gizmoBox.getCenter(gizmoPoint);}
 function placeGizmo(){
  if(!gizmoTarget||!gizmoEnabled()){gizmo.visible=false;return;}
- const t=gizmoTarget;if(t.item&&!items.includes(t.item)||t.duct&&!ducts.includes(t.duct)){hideGizmo(true);return;}
+ const t=gizmoTarget;if(t.item&&!items.includes(t.item)||t.duct&&!ducts.includes(t.duct)){hideGizmo();return;}
  gizmo.position.copy(gizmoCentre(t));
  const scale=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom*.09:camera.position.distanceTo(gizmo.position)*.12;gizmo.scale.setScalar(scale);
  const view=camera.getWorldDirection(new THREE.Vector3());
@@ -881,12 +894,11 @@ function placeGizmo(){
   arm.userData.mat.opacity=drag?.axis===axis||t.hover===axis?1:.78;}
  gizmo.visible=true;
 }
-function showGizmo(target){clearTimeout(gizmoHideTimer);if(gizmoTarget?.item!==target.item||gizmoTarget?.duct!==target.duct)gizmoTarget=target;placeGizmo();}
-function hideGizmo(now=false){clearTimeout(gizmoHideTimer);const off=()=>{if(drag?.axis)return;gizmoTarget=null;gizmo.visible=false;renderer.domElement.style.cursor='';};off();}
-// Arrows show only while the pointer is over an object or over the arrows themselves.
-function updateHover(){if(!gizmoEnabled()){hideGizmo(true);return;}const axis=gizmoHit();if(axis){gizmoTarget.hover=axis;renderer.domElement.style.cursor='grab';placeGizmo();return;}const t=targetAt();if(!t){hideGizmo(true);return;}if(gizmoTarget)gizmoTarget.hover=null;renderer.domElement.style.cursor='move';showGizmo(t);}
-// Books and leaflets are smaller than the arrows: a press on the thing itself drags it freely.
-function gizmoHit(){if(!gizmo.visible)return null;const small=gizmoTarget?.item;if(small&&isPrint(byId.get(small.type))&&targetAt()?.item===small)return null;const h=caster.intersectObjects(gizmo.children.filter(a=>a.visible),true)[0];return h?.object.userData.axis||null;}
+// The arrows belong to the selected object: they come with a click on it and go with a click elsewhere.
+function gizmoFor(uid){const item=items.find(x=>x.uid===uid),duct=ducts.find(x=>x.uid===uid);if(!item&&!duct){hideGizmo();return;}if((gizmoTarget?.item||gizmoTarget?.duct)!==(item||duct))gizmoTarget=item?{item}:{duct};placeGizmo();}
+function hideGizmo(){if(drag?.axis)return;gizmoTarget=null;gizmo.visible=false;renderer.domElement.style.cursor='';}
+function updateHover(){if(!gizmoEnabled())return;const axis=gizmoHit();if(gizmoTarget)gizmoTarget.hover=axis;renderer.domElement.style.cursor=axis?'grab':targetAt()?'move':'';}
+function gizmoHit(){if(!gizmo.visible)return null;const h=caster.intersectObjects(gizmo.children.filter(a=>a.visible),true)[0];return h?.object.userData.axis||null;}
 function targetAt(){const hit=caster.intersectObjects([...items.map(i=>i.root),...ducts.map(d=>d.root)],true)[0];if(!hit)return null;let n=hit.object;while(n.parent&&!n.userData.uid)n=n.parent;const item=items.find(x=>x.uid===n.userData.uid),duct=ducts.find(x=>x.uid===n.userData.uid);return item?{item}:duct?{duct}:null;}
 // Parameter along the axis line (through origin o, direction a) closest to the pointer ray.
 function axisParam(o,a){const d=caster.ray.direction,w=o.clone().sub(caster.ray.origin),b=a.dot(d),den=1-b*b;if(den<1e-4)return null;return (b*d.dot(w)-a.dot(w))/den;}
@@ -903,10 +915,10 @@ function moveAxisDrag(){
  else{const x=Math.round((drag.x0+delta*drag.a.x)*100)/100,y=Math.round((drag.y0+delta*drag.a.y)*100)/100;if(it)moveSelected(it,x,y);if(duct)moveDuct(duct,x,y);}
  placeGizmo();
 }
-renderer.domElement.addEventListener('pointerleave',()=>{if(!drag)hideGizmo();});
+renderer.domElement.addEventListener('pointerleave',()=>{if(!drag&&gizmoTarget)gizmoTarget.hover=null;});
 // A click (not an orbit drag) on empty space clears the selection and its orange guides.
 let emptyPress=null;
-function deselect(){if(!selected||walkState||settingsMode==='lighting'||!$('#render-panel').hidden)return;select(null);hideGizmo(true);}
+function deselect(){if(!selected||walkState||settingsMode==='lighting'||!$('#render-panel').hidden)return;select(null);hideGizmo();}
 window.addEventListener('pointerup',e=>{const p=emptyPress;if(!p||p.pointer!==e.pointerId)return;emptyPress=null;if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<=4)deselect();});
 window.addEventListener('pointercancel',()=>{emptyPress=null;});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest?.('input,select,textarea'))deselect();});
@@ -930,7 +942,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
 });
 renderer.domElement.addEventListener('pointermove',e=>{
  if(walkState){moveWalkPointer(e);return;}
- if(!drag){if(!gizmoEnabled()||e.buttons){if(!e.buttons)hideGizmo(true);return;}pointer(e);updateHover();return;}
+ if(!drag){if(!gizmoEnabled()||e.buttons)return;pointer(e);updateHover();return;}
  if(e.pointerId!==drag.pointer)return;pointer(e);
  if(drag.axis){renderer.domElement.style.cursor='grabbing';moveAxisDrag();return;}
  if(drag.art){const a=artworks.find(x=>x.uid===drag.uid);if(a)dragArtwork(a);return;}
@@ -954,7 +966,7 @@ function validateLayout(data){
  if(id==='spacehim')validateLighting(data.lighting);
  return id;
 }
-function loadItems(raw){if(walkState)stopWalk();if(!Array.isArray(raw)||raw.length>100)throw Error('배치 파일 형식을 확인해 주세요.');const fresh=[];for(const r of raw){if(!r||!byId.has(r.type))continue;const it=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type:r.type,mode:r.mode,x:Number(r.x),y:Number(r.y),height:Number(r.height),plinth:r.plinth==null?undefined:Number(r.plinth),rotation:Number(r.rotation),tiltX:Number(r.tiltX??0),tiltY:Number(r.tiltY??0),projection:r.projection?structuredClone(r.projection):undefined});if(it)fresh.push(it);}for(const it of items){disposeCta(it.piece);it.root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(it.root);}items=fresh;for(const it of items)drawItem(it);updateProjections();trackRig.invalidateShadows();selected=items[0]?.uid||null;updateSelectionBox();renderPlaced();renderInspector();persist();}
+function loadItems(raw){if(walkState)stopWalk();if(!Array.isArray(raw)||raw.length>100)throw Error('배치 파일 형식을 확인해 주세요.');const fresh=[];for(const r of raw){if(!r||!byId.has(r.type))continue;const it=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type:r.type,mode:r.mode,x:Number(r.x),y:Number(r.y),height:Number(r.height),plinth:r.plinth==null?undefined:Number(r.plinth),rotation:Number(r.rotation),tiltX:Number(r.tiltX??0),tiltY:Number(r.tiltY??0),projection:r.projection?structuredClone(r.projection):undefined});if(it)fresh.push(it);}for(const it of items){disposeCta(it.piece);clearHose(it);it.root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(it.root);}items=fresh;for(const it of items)drawItem(it);updateProjections();trackRig.invalidateShadows();selected=items[0]?.uid||null;updateSelectionBox();renderPlaced();renderInspector();persist();}
 // Night Shift opens with the show as laid out by the artist until a browser has its own save.
 const demo=[['CTA','floor',1.18,3.95,0,90],['CANVAS','free',2.86,.0245,.63,180],['CANVAS162','free',5.9755,2.3,.5,270],['FOLD','floor',.95,2.35,0,120],['VENT','floor',3.83,1.63,0,0],['SINK','floor',.8,.88,0,90],['R07','free',2.25,4.55,1.2,0],['T3','floor',3.45,4.26,0,0],['HOSE160','floor',.31,.23,0,330],['HOSE120','floor',4.99,1.63,0,90],['HOSE400','floor',1.93,2.92,0,120]];
 function restoreItems(){
@@ -1009,7 +1021,7 @@ $('#space-select').addEventListener('change',e=>{setSpace(e.target.value);toast(
 $('#save-layout').addEventListener('click',()=>{download(JSON.stringify(serializeLayout(),null,2),`9forest_${spaceId}_layout.json`,'application/json');toast('배치 파일을 저장했습니다');});
 $('#load-layout').addEventListener('click',()=>$('#layout-file').click());$('#layout-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());importLayout(data);const left=data.items.filter(it=>!byId.has(it?.type)).length;toast(`${spaceName()} 배치를 불러왔습니다${left?` · 목록에 없는 ${left}점 제외`:''}`);}catch(err){toast(err.message||'배치 파일을 읽지 못했습니다');}e.target.value='';});
 $('#clear-layout').addEventListener('click',()=>{loadItems([]);loadDucts([]);loadArtworks([]);toast('배치를 비웠습니다');});
-$('#export-png').addEventListener('click',()=>{hideGizmo(true);renderer.render(scene,camera);const src=renderer.domElement,c=document.createElement('canvas');c.width=src.width;c.height=src.height;const ctx=c.getContext('2d');const dark=document.documentElement.dataset.theme==='dark';ctx.fillStyle=dark?'#17211d':'#e7ece5';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(src,0,0);ctx.fillStyle=dark?'#e8eee7':'#273c32';ctx.font='600 17px sans-serif';ctx.fillText(`9FOREST · ${spaceName()} 공간 배치`,25,34);const url=c.toDataURL('image/png');$('#export-image').src=url;$('#export-download').href=url;$('#export-download').download=`9forest_${spaceId}_layout.png`;$('#export-modal').hidden=false;});
+$('#export-png').addEventListener('click',()=>{flushHoses();gizmo.visible=false;renderer.render(scene,camera);const src=renderer.domElement,c=document.createElement('canvas');c.width=src.width;c.height=src.height;const ctx=c.getContext('2d');const dark=document.documentElement.dataset.theme==='dark';ctx.fillStyle=dark?'#17211d':'#e7ece5';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(src,0,0);ctx.fillStyle=dark?'#e8eee7':'#273c32';ctx.font='600 17px sans-serif';ctx.fillText(`9FOREST · ${spaceName()} 공간 배치`,25,34);const url=c.toDataURL('image/png');$('#export-image').src=url;$('#export-download').href=url;$('#export-download').download=`9forest_${spaceId}_layout.png`;$('#export-modal').hidden=false;});
 $('#close-modal').addEventListener('click',()=>$('#export-modal').hidden=true);$('#export-modal').addEventListener('click',e=>{if(e.target.id==='export-modal')e.target.hidden=true;});document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#export-modal').hidden=true;});
 for(const b of $$('[data-view]'))b.addEventListener('click',()=>setView(b.dataset.view));for(const id of ['roof','structure','equipment','walls'])$('#'+id).addEventListener('change',updateRoom);
 $('#unconfirmed').addEventListener('change',toggleUnconfirmed);
@@ -1197,5 +1209,5 @@ $('#render-finish').addEventListener('click',()=>pathRender.finish());$('#render
 $('#render-modal').addEventListener('click',e=>{if(e.target.id==='render-modal')closeRenderModal();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#render-modal').hidden)closeRenderModal();});
 let initialSpace=spaceFromURL()??'nightshift';if(!spaceFromURL())try{const saved=localStorage.getItem('9forest_active_space_v1');if(Object.hasOwn(spaces,saved))initialSpace=saved;}catch{}
 setSpace(initialSpace,{initial:true});$('#status').hidden=true;
-let lastFrame=performance.now();function animate(now){requestAnimationFrame(animate);if(gizmo.visible)placeGizmo();const dt=Math.min(.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(walkState)advanceWalk(dt,now);else controls.update();projectorRig.tick(now);indirectRig.tick();if(powerGroup||signalGroup)updateLabelScale([powerGroup,signalGroup],camera,labelSite);renderer.render(scene,camera);}animate(lastFrame);
+let lastFrame=performance.now();function animate(now){requestAnimationFrame(animate);flushHoses();if(gizmoTarget)placeGizmo();const dt=Math.min(.1,Math.max(0,(now-lastFrame)/1000));lastFrame=now;if(walkState)advanceWalk(dt,now);else controls.update();projectorRig.tick(now);indirectRig.tick();if(powerGroup||signalGroup)updateLabelScale([powerGroup,signalGroup],camera,labelSite);renderer.render(scene,camera);}animate(lastFrame);
 window.nineforestLayout=window.nightshiftLayout={state:()=>({spaceId,view,selected,walking:!!walkState,walkProgress:walkState?walkState.time/walkState.plan.total:null,walkPeek:walkState?.peek?(walkState.peek.dragging?'dragging':'returning'):null,walkForward:walkState?cameraWalk.getWorldDirection(new THREE.Vector3()).toArray():null,walkAutoForward:walkState?new THREE.Vector3(0,0,-1).applyQuaternion(walkState.autoQuaternion).toArray():null,items:items.map(({type,mode,x,y,height,rotation,tiltX,tiltY,root})=>({type,mode,x,y,height,rotation,tiltX,tiltY,floorZ:root.position.z})),roomMeshes:spaceMeshes.length,renderTriangles:renderer.info.render.triangles}),add:addItem,select:(uid)=>select(uid),setView,setSpace,startWalk,stopWalk,clear:()=>{loadItems([]);loadDucts([]);loadArtworks([]);},artworks:()=>artworks.map(a=>({...serializeArtwork(a),wall:a.wallLabel,fits:a.fits,floorZ:a.root.position.z})),addArtwork:(type,params)=>addArtwork(type,params),focusArtwork:(i=0)=>artworks[i]&&focusArtwork(artworks[i]),wallAt:(x,y,z=1.45)=>{const h=nearestWall(wallMeshes,x,y,z,1.6);return h&&{point:h.point.toArray(),normal:h.normal.toArray(),wall:wallLabel(h.object),interior:!!interiorHit(h)};},setArtwork:(uid,patch)=>{const a=artworks.find(x=>x.uid===uid);if(!a)return null;Object.assign(a,patch);syncArtwork(a);return serializeArtwork(a);},addDuct:(params)=>addDuct(params),station:()=>station&&{...station,atOrigin:stationAtOrigin()},setStation:(s)=>{if(!station)return null;if(s.enabled===false||s.enabled===true&&!station.enabled){setStationEnabled(s.enabled);}if(Number.isFinite(s.rotation))station.rotation=((s.rotation%360)+360)%360;if(Number.isFinite(s.x)||Number.isFinite(s.y))moveStation(s.x??station.x,s.y??station.y);commitStation();return {...station};},ducts:()=>ducts.map(d=>({...serializeDuct(d),totals:d.plan.totals,conflicts:ductConflicts(d).map(it=>it.type)})),exportLayout:serializeLayout,randomLayout:(seed,options={})=>{if(options.count!=null)$('#random-count').value=options.count;if(options.source)$('#random-source').value=options.source;return applyRandomLayout(seed);},importLayout,shots:()=>shots.map(({thumb,...s})=>s),suggestShots,applyShot,renderInfo:()=>({samples:pathRender.samples,exposure:pathRender.exposure,rendering}),lighting:()=>trackRig.describe(),evenLighting:()=>defaultLighting(),indirect:()=>indirectRig.describe(),wessSun:()=>({visible:wessSun.visible,intensity:wessSun.intensity,direction:WESS_SUN_DIRECTION.toArray()}),projection:()=>projectorRig.describe(),signals:()=>({audio:!!signalGroup?.getObjectByName('audio-lines')?.visible,video:!!signalGroup?.getObjectByName('video-lines')?.visible,routes:signalRoutes.map(r=>({kind:r.kind,from:r.from.title,to:r.to.title,length:Math.round(r.length*100)/100,points:r.points}))}),labels:()=>{const out=[];for(const g of [powerGroup,signalGroup])g?.traverse(o=>{if(o.userData.flatLabel)out.push({text:o.userData.flatLabel.text,width:o.userData.flatLabel.width*o.scale.x,height:o.userData.flatLabel.height*o.scale.x,position:o.position.toArray(),scale:o.scale.x,rotation:o.rotation.z,visible:o.visible});});return out;},power:()=>({visible:!!powerGroup?.visible,outlets:outlets.map(o=>({id:o.id,point:o.point,normal:o.normal})),routes:powerRoutes.map(r=>({item:r.consumer.title,outlet:r.outlet.id,sockets:r.consumer.sockets,length:Math.round(r.length*100)/100,points:r.points}))}),projectWorld:(point)=>{const v=new THREE.Vector3(...point).project(camera),r=renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height};},setCamera:(position,target,fov=39)=>{if(view!=='3d')setView('3d');camera3.fov=fov;camera3.updateProjectionMatrix();camera3.position.set(...position);controls.target.set(...target);controls.update();updateRoom();},cameraPose:()=>({position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),target:controls.target.toArray()}),projectLamp:(id)=>{const l=trackRig.config.fixtures.find(l=>l.id===id);if(!l)return null;const v=new THREE.Vector3(...railPoint(l.rail,l.t)).add(new THREE.Vector3(0,0,-.145)).project(camera),r=renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height};},selectedBounds:()=>{const it=selectedItem();if(!it)return null;it.root.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(it.model);return {min:b.min.toArray(),max:b.max.toArray()};},projectSelected:()=>{const it=selectedItem();if(!it)return null;const v=new THREE.Box3().setFromObject(it.model).getCenter(new THREE.Vector3()).project(camera),r=renderer.domElement.getBoundingClientRect();return {x:r.left+(v.x*.5+.5)*r.width,y:r.top+(-v.y*.5+.5)*r.height};}};
