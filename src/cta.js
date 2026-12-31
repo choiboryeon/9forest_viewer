@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 
-// CTA (Compulsive Credit Architecture): two mirror panels, each 0.7 m wide and
-// 1.4 m high, joined at 90° with the printed side on the inside of the corner.
+// CTA (Compulsive Credit Architecture): two mirror panels, each 0.9 m wide and
+// 1.8 m high, joined at 90° with the printed side on the inside of the corner.
 // Local frame (metres, Z up, base at z=0, centred on the footprint): the seam is at
 // +X/+Y, the left panel runs along -X, the right one along -Y, and the work is
 // looked at from -X/-Y. Behind each panel is a softwood frame.
-export const PANEL={width:.7,height:1.4,sheet:.003,frame:.035,bar:.045};
+export const PANEL={width:.9,height:1.8,sheet:.003,frame:.035,bar:.045};
 export const CTA_SIZE=PANEL.width+PANEL.sheet+PANEL.frame; // outer footprint, each way
 const INNER=CTA_SIZE/2-PANEL.sheet-PANEL.frame;            // mirror faces: x=INNER, y=INNER
 const TINT='#e9ebe9',FLAT='#a9aaa7',TARGET=1024;

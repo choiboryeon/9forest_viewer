@@ -1,4 +1,4 @@
-"""CTA (two 0.7 x 1.4 m mirror panels at 90 deg): build the printed-ink textures.
+"""CTA (two 0.9 x 1.8 m mirror panels at 90 deg): build the printed-ink textures.
 
 Input: rectified photographs of the panels, 1000 x 2000 px per panel (see README):
   L.png, R.png  both panels from the frontal installation photo
