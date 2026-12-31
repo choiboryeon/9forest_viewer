@@ -50,11 +50,11 @@ async function check(name, run) {
   console.log(`PASS ${name}`);
 }
 
-async function exerciseSpace(id) {
+async function exerciseSpace(id, type) {
   const before = (await state(page)).items.length;
-  await page.locator('[data-add="R03"]').click();
+  await page.locator(`[data-add="${type}"]`).click();
   assert.equal((await state(page)).items.length, before + 1);
-  assert.equal((await last(page)).type, 'R03');
+  assert.equal((await last(page)).type, type);
   await page.locator('[data-mode="floor"]').click();
   await number('#pos-x', 2.8);
   await number('#pos-y', 2.0);
@@ -117,42 +117,42 @@ async function main() {
   await ready(page);
   await check('Nightshift default scene and compatible API alias', async () => {
     assert.equal((await state(page)).spaceId, 'nightshift');
-    assert.equal((await state(page)).items.length, 5);
+    assert.equal((await state(page)).items.length, 6);
     assert.equal(await page.evaluate(() => window.nightshiftLayout === window.nineforestLayout), true);
-    // 20 objects, three tables (T1-T3), the CTA, canvas, folded-panel and vent-pipe artworks and the 곡관 파이프 installation.
-    assert.equal(await page.locator('[data-add]').count(), 29);
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add^="T"]')].map(b => b.dataset.add)), ['T1', 'T2', 'T3']);
+    // Only the pieces modelled for the show; the shared objects, desks and pipe installation stay in the other spaces.
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add]')].map(b => b.dataset.add)), ['CTA', 'CANVAS', 'FOLD', 'VENT', 'SINK', 'T3']);
+    assert.deepEqual((await state(page)).items.map(i => i.type).sort(), ['CANVAS', 'CTA', 'FOLD', 'SINK', 'T3', 'VENT']);
+    assert.equal(await page.locator('#random-wrap').isVisible(), false);
   });
-  await check('Nightshift PVC pipe installation uses the R01 spec and is saved', async () => {
+  await check('Nightshift save with only removed objects opens the default layout', async () => {
+    await page.evaluate(() => { const k = '9forest_layout_nightshift_v1', d = JSON.parse(localStorage.getItem(k)); d.items = [{ type: 'R03', mode: 'floor', x: 2, y: 2, height: 0, rotation: 0, tiltX: 0, tiltY: 0 }]; localStorage.setItem(k, JSON.stringify(d)); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    assert.equal((await state(page)).items.length, 6);
+  });
+  await check('Sunken duct installation is edited by typing and dragging, and is saved', async () => {
+    await setSpace('sunken');
     await page.click('[data-add="DUCT"]');
     await page.waitForSelector('.duct-editor');
-    assert.equal(await page.locator('.duct-editor h3').textContent(), '곡관 파이프 설치');
-    assert.equal(await page.locator('#duct-diameter').count(), 0);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_nightshift_v1')).ducts);
+    assert.equal(await page.locator('.duct-editor h3').textContent(), '덕트 설치');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_sunken_v1')).ducts);
     assert.equal(saved.length, 1);
-    assert.equal(saved[0].profile, 'pipe');
-    assert.equal(saved[0].diameter, .11);
-    // A deep region under the gable may not rise above the eave-side roof.
-    for (const [id, v] of [['D', 3], ['H', 3.5]]) { await page.fill('#duct-' + id, String(v)); await page.dispatchEvent('#duct-' + id, 'change'); await page.waitForTimeout(300); }
-    await page.waitForFunction(() => Number(document.querySelector('#duct-H')?.value) < 3.5, null, { timeout: 5000 });
-    const h = Number(await page.inputValue('#duct-H')), y = Number(await page.inputValue('#duct-y'));
-    assert(h <= 2.7 + .8 * (4.6 - (y + 1.5)) / 1.6 + .011, `height ${h} at y ${y}`);
     // Vertical drag scrubs a dimension: up grows, down shrinks, and passing limits does not stick.
     const value = id => page.inputValue('#duct-' + id).then(Number);
     const grab = async id => { await page.locator('#duct-' + id).scrollIntoViewIfNeeded(); const b = await page.locator('#duct-' + id).boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down(); return [b.x + 20, b.y + b.height / 2]; };
     const before = { D: await value('D'), H: await value('H') };
     let [gx, gy] = await grab('D');
-    await page.mouse.move(gx, gy - 5); await page.mouse.move(gx, gy - 65, { steps: 8 }); await page.waitForTimeout(400);
+    await page.mouse.move(gx, gy - 5); await page.mouse.move(gx, gy - 17, { steps: 4 }); await page.waitForTimeout(400);
     assert(Math.abs(await value('D') - before.D - 1) < .11, `drag up: ${before.D} -> ${await value('D')}`);
     await page.mouse.move(gx, gy - 5, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
     assert.equal(await value('D'), before.D); assert.equal(await value('H'), before.H);
     [gx, gy] = await grab('D');
-    await page.mouse.move(gx, gy + 5); await page.mouse.move(gx, gy + 65, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+    await page.mouse.move(gx, gy + 5); await page.mouse.move(gx, gy + 17, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(400);
     assert(Math.abs(before.D - await value('D') - 1) < .11, 'drag down shrinks');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_nightshift_v1')).ducts[0].D), await value('D'));
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('9forest_layout_sunken_v1')).ducts[0].D), await value('D'));
     [gx, gy] = await grab('W');
     await page.mouse.move(gx, gy - 5); await page.mouse.move(gx, gy - 605, { steps: 30 }); await page.mouse.up(); await page.waitForTimeout(400);
-    assert(await value('W') > 4 && await value('W') <= 6, `width stays in the room: ${await value('W')}`);
+    assert(await value('W') > 4 && await value('W') <= 16, `width stays in the room: ${await value('W')}`);
     await page.click('#duct-W'); await page.keyboard.press('Control+A'); await page.keyboard.type('2'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
     assert.equal(await value('W'), 2);
     // Clicking empty space clears the selection; orbiting does not.
@@ -163,10 +163,11 @@ async function main() {
     assert.equal((await state(page)).selected, null, 'empty click deselects');
     await page.evaluate(id => window.nineforestLayout.select(id), uid);
     await page.click('#duct-remove');
+    await setSpace('nightshift');
   });
   let nightshift;
   await check('Nightshift add, edit, mount, duplicate, remove and pointer drag', async () => {
-    nightshift = await exerciseSpace('nightshift');
+    nightshift = await exerciseSpace('nightshift', 'FOLD');
   });
   await page.screenshot({ path: path.join(output, 'nightshift-desktop.png') });
   await setSpace('wess');
@@ -175,7 +176,7 @@ async function main() {
     assert.match(await page.locator('#stage-title').textContent(), /WESS/);
     assert.ok((await state(page)).renderTriangles > 1000);
   });
-  await check('WESS add, edit, mount, duplicate, remove and pointer drag', () => exerciseSpace('wess'));
+  await check('WESS add, edit, mount, duplicate, remove and pointer drag', () => exerciseSpace('wess', 'R03'));
   await check('WESS lobby supports negative Y and raised room uses +30 mm floor', async () => {
     await number('#pos-x', 9.15);
     await number('#pos-y', -1.1);
@@ -225,7 +226,7 @@ async function main() {
     await page.locator('#close-modal').click();
   });
   await check('Legacy v3 import resolves to Nightshift', async () => {
-    const legacy = { version: 3, items: [{ type: 'R03', mode: 'floor', x: 2, y: 2, height: 0, rotation: 15, tiltX: 0, tiltY: 0 }] };
+    const legacy = { version: 3, items: [{ type: 'FOLD', mode: 'floor', x: 2, y: 2, height: 0, rotation: 15, tiltX: 0, tiltY: 0 }] };
     await page.evaluate(data => window.nineforestLayout.importLayout(data), legacy);
     assert.equal((await state(page)).spaceId, 'nightshift');
     assert.equal((await state(page)).items.length, 1);

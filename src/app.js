@@ -43,15 +43,16 @@ const hasArtworks=()=>spaceId==='wess'&&artDefs.size>0;
 let artworks=[],wallMeshes=[];
 const isSunken=()=>spaceId==='sunken';
 // Sunken gets the large spiral/flex ducts; Night Shift the R01 곡관 파이프 (PVC Ø110) profile.
-const hasDucts=()=>isSunken()||spaceId==='nightshift';
+const hasDucts=()=>isSunken();
 const ductProfile=()=>isSunken()?'duct':'pipe',DW=()=>isSunken()?'덕트':'파이프';
 const spaceName=()=>spaceId==='wess'?'WESS+':isGear()?'공간 힘':isSunken()?'Sunken':'Night Shift';
+const NIGHT_PIECES=['CTA','CANVAS','FOLD','VENT','SINK','T3'];
 function setRoomData(id){
  station=null;
  spaceId=id;room=spaces[id];meta=room.metadata;W=meta.width_m;D=meta.depth_m;H=meta.ridge_m;eave=meta.eave_m;ridgeY=meta.ridge_y_m;
  bounds=meta.bounds||{min:[0,0],max:[W,D]};cx=(bounds.min[0]+bounds.max[0])/2;cy=(bounds.min[1]+bounds.max[1])/2;
- // Night Shift also offers plain desks (data/furniture.json) next to the 20 objects.
- library=isGear()?input.equipment:id==='nightshift'?[...(input.furniture||[]).filter(o=>o.model),...input.objects,...(input.furniture||[]).filter(o=>!o.model)]:input.objects;byId=new Map(library.map(o=>[o.id,o]));
+ // Night Shift offers only the pieces modelled for its show (data/furniture.json).
+ library=isGear()?input.equipment:id==='nightshift'?NIGHT_PIECES.map(p=>input.furniture.find(o=>o.id===p)):input.objects;byId=new Map(library.map(o=>[o.id,o]));
 }
 setRoomData(spaceId);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -409,7 +410,10 @@ function drawItem(item){if(walkState)stopWalk();if(item.root){const oldFixture=i
 function updateSelectionBox(){if(walkState||settingsMode==='lighting'){if(selectionBox)selectionBox.visible=false;return;}const duct=selectedDuct(),art=selectedArtwork(),it=items.find(x=>x.uid===selected)||(art&&{root:art.root,model:art.root})||(duct&&{root:duct.root,model:duct.root.children[0]})||(selected===STATION_UID&&station?.enabled&&stationRoot&&{root:stationRoot,model:stationRoot});if(!it){if(selectionBox)selectionBox.visible=false;return;}it.root.updateMatrixWorld(true);if(!selectionBox){selectionBox=new THREE.BoxHelper(it.model,0xa45b37);selectionBox.material.transparent=true;selectionBox.material.opacity=.62;selectionBox.material.depthTest=false;selectionBox.renderOrder=50;scene.add(selectionBox);}else{selectionBox.visible=true;selectionBox.setFromObject(it.model);}}
 function syncItem(item){if(walkState)stopWalk();const riders=ridersOf(item);if(!normalize(item)){toast(isGear()?"기자재가 공간에 들어가지 않습니다":"사물이 공간에 들어가지 않습니다");return;}drawItem(item);carry(item,riders);if(selected===item.uid){renderInspector();renderPlaced();}persist();}
 function serializeLayout(){return {title:`9FOREST · ${spaceName()} 공간 배치`,version:isGear()?17:4,space_id:spaceId,...(isGear()?{lighting:trackRig.toJSON()}:{}),room_m:{width:W,depth:D,height:H},...(hasDucts()?{ducts:ducts.map(serializeDuct)}:{}),...(hasArtworks()?{artworks:artworks.map(serializeArtwork)}:{}),...(!isGear()&&randomState.seed?{random:{...randomState}}:{}),...(station?{station:{enabled:station.enabled,x:round(station.x),y:round(station.y),rotation:round(station.rotation)}}:{}),items:items.map(({uid,type,mode,x,y,height,plinth,rotation,tiltX,tiltY})=>({type,mode,x,y,height,...(mode==='plinth'?{plinth}:{}),rotation,tiltX,tiltY,...(type==='PROJECTOR'?{projection:projectorRig.settings(uid)}:{})}))};}
-function persist(){const layout=serializeLayout();memoryLayouts.set(spaceId,layout);try{localStorage.setItem(storageKey(),JSON.stringify(layout));localStorage.setItem('9forest_active_space_v1',spaceId);}catch{}}
+let saveWarned=false;
+function persist(){const layout=serializeLayout();memoryLayouts.set(spaceId,layout);try{localStorage.setItem(storageKey(),JSON.stringify(layout));localStorage.setItem('9forest_active_space_v1',spaceId);}catch{if(!saveWarned){saveWarned=true;setTimeout(()=>toast('이 브라우저가 자동 저장을 막고 있습니다. 배치 저장으로 파일을 남겨 주세요'),0);}}}
+// Ask the browser not to clear saved layouts when it frees up space.
+addEventListener('pointerdown',()=>{navigator.storage?.persist?.().catch(()=>{});},{once:true});
 function recommended(type){return (isGear()?GEAR_RECS:RECS)[type]||['floor',''];}
 function defaultPosition(index,type){if(isGear()){const count=items.filter(i=>i.type===type).length;return type==='K8'?(count%2?[SPEAKERS[1].x,SPEAKERS[1].y]:[SPEAKERS[0].x,SPEAKERS[0].y]):type==='PROJECTOR'?[PROJECTOR.x,PROJECTOR.y]:EVENT_SETUP.some(it=>it.type===type)?(()=>{const list=EVENT_SETUP.filter(it=>it.type===type),it=list[count%list.length];return [it.x+(count>=list.length?.4:0),it.y];})():type==='MIXER'?[CONSOLE.x,CONSOLE.y]:type==='GUITAR'?[GUITAR.x,GUITAR.y]:[10.2,-6.3];}const spots=isSunken()?[[1,-1],[3,-1],[5,-1],[7,-1],[1,-2.5],[3,-2.5],[5,-2.5],[7,-2.5],[1,-4],[3,-4],[5,-4],[7,-4]]:spaceId==='wess'?[[1.6,1],[3.4,1],[5.4,1],[7,1.3],[1.6,3.4],[3.4,3.5],[5.9,3.5],[9.5,2.8],[13.3,3.6]]:[[1.05,1.06],[2.55,1.03],[4.2,1.05],[1.15,3.08],[2.7,3.05],[4.3,3.05],[1.8,2],[3.75,2]];return spots[index%spots.length];}
 function addItem(type,from=null){if(walkState)stopWalk();const o=byId.get(type);if(!o)return;if(items.length>=100){toast('한 공간에 최대 100개까지 배치할 수 있습니다');return;}const [x,y]=from?[from.x+.3,from.y+.3]:o.start?[o.start.x,o.start.y]:defaultPosition(items.length,type),mode=from?.mode||recommended(type)[0];const item=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type,mode,x,y,height:from?.height??o.start?.height??1.25,plinth:from?.plinth,rotation:from?.rotation??(isGear()&&type==='PROJECTOR'?180:o.start?.rotation??0),tiltX:from?.tiltX??0,tiltY:from?.tiltY??0,projection:from?.projection?structuredClone(from.projection):undefined});if(!item){toast('이 장비를 배치할 수 있는 공간이 없습니다');return;}items.push(item);drawItem(item);select(item.uid);renderCatalog();persist();toast(o.title+' 배치됨');}
@@ -881,10 +885,13 @@ function validateLayout(data){
  return id;
 }
 function loadItems(raw){if(walkState)stopWalk();if(!Array.isArray(raw)||raw.length>100)throw Error('배치 파일 형식을 확인해 주세요.');const fresh=[];for(const r of raw){if(!r||!byId.has(r.type))continue;const it=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type:r.type,mode:r.mode,x:Number(r.x),y:Number(r.y),height:Number(r.height),plinth:r.plinth==null?undefined:Number(r.plinth),rotation:Number(r.rotation),tiltX:Number(r.tiltX??0),tiltY:Number(r.tiltY??0),projection:r.projection?structuredClone(r.projection):undefined});if(it)fresh.push(it);}for(const it of items){disposeCta(it.piece);it.root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(it.root);}items=fresh;for(const it of items)drawItem(it);updateProjections();trackRig.invalidateShadows();selected=items[0]?.uid||null;updateSelectionBox();renderPlaced();renderInspector();persist();}
-const demo=[['R01','hang',1.25,1.02,1.65,0],['R03','rod',2.70,1.08,1.15,0],['R05','plinth',4.45,1.25,.18,0],['R04','floor',1.24,3.22,0,0],['R07','hang',3.13,3.18,1.8,0]];
+// Night Shift opens with the show as laid out by the artist until a browser has its own save.
+const demo=[['CTA','floor',1.18,3.95,0,90],['CANVAS','free',2.86,.0245,.63,180],['FOLD','floor',.95,2.35,0,120],['VENT','floor',3.83,1.63,0,0],['SINK','floor',.8,.88,0,90],['T3','floor',3.45,4.26,0,0]];
 function restoreItems(){
  let stored=memoryLayouts.get(spaceId);try{stored??=JSON.parse(localStorage.getItem(storageKey())||(spaceId==='nightshift'?localStorage.getItem(LEGACY_STORAGE):null)||'null');}catch{}
  stored=upgradeLayout(stored);
+ // A save that holds only pieces no longer offered here would open an empty room.
+ if(spaceId==='nightshift'&&Array.isArray(stored?.items)&&stored.items.length&&!stored.items.some(it=>byId.has(it?.type)))stored=null;
  loadStation(stored?.station);
  const gearDefault=[...SPEAKERS.map(k=>[k.type,k.mode,k.x,k.y,k.height,k.rotation]),['MIXER','floor',CONSOLE.x,CONSOLE.y,0,CONSOLE.rotation],['PROJECTOR','floor',PROJECTOR.x,PROJECTOR.y,0,PROJECTOR.rotation],...EVENT_SETUP.map(it=>[it.type,'floor',it.x,it.y,0,it.rotation]),[GUITAR.type,'floor',GUITAR.x,GUITAR.y,0,GUITAR.rotation]];
  const fallback=(spaceId==='nightshift'?demo:isGear()?gearDefault:[]).map(([type,mode,x,y,height,rotation])=>({type,mode,x,y,height,rotation,tiltX:0,tiltY:0}));
@@ -913,11 +920,11 @@ function setSpace(id,{initial=false,fromURL=false}={}){
  projectorRig.clear();setRoomData(id);shots=[];activeShot=-1;renderShotList();$('#unconfirmed').checked=false;$('#power-control').hidden=id!=='spacehim';$('#audio-control').hidden=id!=='spacehim';$('#video-control').hidden=id!=='spacehim';$('#unconfirmed-control').hidden=!isGear();buildRoom();$('#space-select').value=id;$('#search').value='';
  $('#space-note').textContent=isSunken()?'[virtual] nineforests v5 콘셉트 공간 · 행잉 기준 리깅 5.7 m · 공간별 배치 자동 저장':isGear()?'도면 방향으로 표시 · 천고 2.64 m · 내부 구획 치수 확인 필요':id==='wess'?'도면 기반 · 층고 2.70 m 가정 · 공간별 배치 자동 저장':'사진 기반 공간 복원 · 공간별 배치 자동 저장';
  if(isGear())$('#space-note').insertAdjacentHTML('beforeend','<br><a href="https://github.com/choiboryeon/9forest_viewer/blob/main/docs/spacehim-model-review.md" target="_blank" rel="noopener">구조 검토 보고서 보기</a>');
- $('#library-eyebrow').textContent=isGear()?`PERFORMANCE GEAR / ${input.equipment.length} TYPES`:id==='nightshift'?'OBJECT LIBRARY / 20 · 책상 3':'OBJECT LIBRARY / 20';
+ $('#library-eyebrow').textContent=isGear()?`PERFORMANCE GEAR / ${input.equipment.length} TYPES`:id==='nightshift'?`WORKS / ${library.length}`:'OBJECT LIBRARY / 20';
  $('#library-title').textContent=isGear()?'기자재 선택':'사물 선택';
- $('#random-wrap').hidden=isGear();
+ $('#random-wrap').hidden=isGear()||id==='nightshift';
  $('#library-intro').textContent=hasDucts()?`${isSunken()?'덕트':'곡관 파이프'} 설치와 사물을 추가한 뒤 공간 안에서 끌어 놓으세요.`:isGear()?'K8 스피커 2대와 스탠드, 믹서, 단초점 프로젝터를 이동해 공연 배치를 검토하세요.':hasArtworks()?'벽면 작품은 벽을 따라 끌어 옮기고, 사물은 공간 안에서 끌어 놓으세요.':'사물을 추가한 뒤 공간 안에서 끌어 놓으세요.';
- $('#catalog-title').textContent=isGear()?'공연 기자재':isSunken()?'덕트 · 사물 20점':hasArtworks()?'벽면 작품 · 사물 20점':id==='nightshift'?'곡관 파이프 · 사물 20점 · 책상 3 · 작품 5':'사물 20점';$('#search').placeholder=isGear()?'기자재 검색':'사물 검색';
+ $('#catalog-title').textContent=isGear()?'공연 기자재':isSunken()?'덕트 · 사물 20점':hasArtworks()?'벽면 작품 · 사물 20점':id==='nightshift'?`작품 · 가구 ${library.length}점`:'사물 20점';$('#search').placeholder=isGear()?'기자재 검색':'사물 검색';
  $('.left').dataset.gear=String(isGear());$('.left').setAttribute('aria-label',isGear()?'기자재 목록':'사물 목록');$('.right').setAttribute('aria-label',isGear()?'선택한 기자재 설정':'선택한 사물 설정');$('.stage').setAttribute('aria-label',isGear()?'기자재 배치 공간':'사물 배치 공간');
  $('#settings-eyebrow').textContent=isGear()?'GEAR SETTINGS':'OBJECT SETTINGS';$('#settings-title').textContent='배치 설정';
  $('#footer-help').textContent=isGear()?'위치, 방향, 스탠드 높이를 조정하세요. 투사 화면은 설계 검토용이며 실제 설치 전 현장 치수와 전원·케이블 동선을 확인하세요.':'위치와 거치 높이는 화면에서 바로 조정할 수 있습니다. 설치 전에는 실제 치수와 하중을 확인하세요.';
@@ -928,7 +935,7 @@ function importLayout(data){data=upgradeLayout(data);const id=validateLayout(dat
 renderCatalog();$('#search').addEventListener('input',renderCatalog);
 $('#space-select').addEventListener('change',e=>{setSpace(e.target.value);toast(`${spaceName()} 공간을 불러왔습니다`);});
 $('#save-layout').addEventListener('click',()=>{download(JSON.stringify(serializeLayout(),null,2),`9forest_${spaceId}_layout.json`,'application/json');toast('배치 파일을 저장했습니다');});
-$('#load-layout').addEventListener('click',()=>$('#layout-file').click());$('#layout-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{importLayout(JSON.parse(await file.text()));toast(`${spaceName()} 배치를 불러왔습니다`);}catch(err){toast(err.message||'배치 파일을 읽지 못했습니다');}e.target.value='';});
+$('#load-layout').addEventListener('click',()=>$('#layout-file').click());$('#layout-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());importLayout(data);const left=data.items.filter(it=>!byId.has(it?.type)).length;toast(`${spaceName()} 배치를 불러왔습니다${left?` · 목록에 없는 ${left}점 제외`:''}`);}catch(err){toast(err.message||'배치 파일을 읽지 못했습니다');}e.target.value='';});
 $('#clear-layout').addEventListener('click',()=>{loadItems([]);loadDucts([]);loadArtworks([]);toast('배치를 비웠습니다');});
 $('#export-png').addEventListener('click',()=>{hideGizmo(true);renderer.render(scene,camera);const src=renderer.domElement,c=document.createElement('canvas');c.width=src.width;c.height=src.height;const ctx=c.getContext('2d');const dark=document.documentElement.dataset.theme==='dark';ctx.fillStyle=dark?'#17211d':'#e7ece5';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(src,0,0);ctx.fillStyle=dark?'#e8eee7':'#273c32';ctx.font='600 17px sans-serif';ctx.fillText(`9FOREST · ${spaceName()} 공간 배치`,25,34);const url=c.toDataURL('image/png');$('#export-image').src=url;$('#export-download').href=url;$('#export-download').download=`9forest_${spaceId}_layout.png`;$('#export-modal').hidden=false;});
 $('#close-modal').addEventListener('click',()=>$('#export-modal').hidden=true);$('#export-modal').addEventListener('click',e=>{if(e.target.id==='export-modal')e.target.hidden=true;});document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#export-modal').hidden=true;});

@@ -14,7 +14,7 @@ async function tinyRender(p,size,samples){
  try{
   const url=process.env.VIEWER_URL||'http://127.0.0.1:4186/9forest_viewer.html';
   await page.goto(url+'?space=nightshift');await page.waitForFunction(()=>window.nineforestLayout?.state().renderTriangles>0);
-  await page.evaluate(()=>{const L=nineforestLayout;L.clear();for(const t of ['R02','R05','R10'])L.add(t);});
+  await page.evaluate(()=>{const L=nineforestLayout;L.clear();const d=L.exportLayout();d.items=[['FOLD',1,3.6,60],['SINK',1,1.2,90],['T3',3.4,4.2,0]].map(([type,x,y,rotation])=>({type,mode:'floor',x,y,height:0,rotation,tiltX:0,tiltY:0}));L.importLayout(d);});
   await page.locator('#render-open').click();
   assert.equal(await page.locator('#render-panel').isVisible(),true);assert.equal(await page.locator('#frame-guide').isVisible(),true);assert.equal(await page.locator('#inspector').isVisible(),false,'the render panel takes over the settings column');
   await page.locator('#shot-suggest').click();await frames(page);
