@@ -48,13 +48,15 @@ const isSunken=()=>spaceId==='sunken';
 const hasDucts=()=>isSunken();
 const ductProfile=()=>isSunken()?'duct':'pipe',DW=()=>isSunken()?'덕트':'파이프';
 const spaceName=()=>spaceId==='wess'?'WESS+':isGear()?'공간 힘':isSunken()?'Sunken':'Night Shift';
-const NIGHT_PIECES=['CTA','CANVAS','CANVAS162','FOLD','VENT','SINK','T3','BOOKS','BOOKW','BOOKB','LEAF'];
+const NIGHT_PIECES=['CTA','CANVAS','CANVAS162','FOLD','VENT','SINK','R07','T3','BOOKS','BOOKW','BOOKB','LEAF'];
+// The wheel cover is a shared object; in Night Shift it can also go flat on a wall at any height.
+const nightPiece=id=>input.furniture.find(o=>o.id===id)||{...input.objects.find(o=>o.id===id),free:true,recommend:['free','벽에 걸린 높이로 띄우기'],start:{x:2.25,y:4.55,rotation:0,height:1.2}};
 function setRoomData(id){
  station=null;
  spaceId=id;room=spaces[id];meta=room.metadata;W=meta.width_m;D=meta.depth_m;H=meta.ridge_m;eave=meta.eave_m;ridgeY=meta.ridge_y_m;
  bounds=meta.bounds||{min:[0,0],max:[W,D]};cx=(bounds.min[0]+bounds.max[0])/2;cy=(bounds.min[1]+bounds.max[1])/2;
  // Night Shift offers only the pieces modelled for its show (data/furniture.json).
- library=isGear()?input.equipment:id==='nightshift'?NIGHT_PIECES.map(p=>input.furniture.find(o=>o.id===p)):input.objects;byId=new Map(library.map(o=>[o.id,o]));
+ library=isGear()?input.equipment:id==='nightshift'?NIGHT_PIECES.map(nightPiece):input.objects;byId=new Map(library.map(o=>[o.id,o]));
 }
 setRoomData(spaceId);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -307,7 +309,7 @@ function legPlan(item){
  const {quaternion}=orientation({...item,rotation:0}),plan=planLegs(surfaceOf(item.type).map(p=>p.clone().applyQuaternion(quaternion)));
  legPlans.set(item.type,{key,plan});return plan;
 }
-function orientation(item){const o=byId.get(item.type),s=o.dimensions_m,base=item.type==='R07'&&item.mode==='hang'?90:0,euler=new THREE.Euler((item.tiltX+base)*Math.PI/180,item.tiltY*Math.PI/180,item.rotation*Math.PI/180,'ZYX'),quaternion=new THREE.Quaternion().setFromEuler(euler),box=new THREE.Box3().makeEmpty();for(const x of [-s.width/2,s.width/2])for(const y of [-s.depth/2,s.depth/2])for(const z of [-s.height/2,s.height/2])box.expandByPoint(new THREE.Vector3(x,y,z).applyQuaternion(quaternion));let low=box.min.z,high=box.max.z;const hull=hullOf(o);if(hull){const zs=hull.map(p=>new THREE.Vector3(...p).applyQuaternion(quaternion).z);low=Math.min(...zs);high=Math.max(...zs);}return {quaternion,low,size:{width:box.max.x-box.min.x,depth:box.max.y-box.min.y,height:high-low}};}
+function orientation(item){const o=byId.get(item.type),s=o.dimensions_m,base=item.type==='R07'&&(item.mode==='hang'||item.mode==='free')?90:0,euler=new THREE.Euler((item.tiltX+base)*Math.PI/180,item.tiltY*Math.PI/180,item.rotation*Math.PI/180,'ZYX'),quaternion=new THREE.Quaternion().setFromEuler(euler),box=new THREE.Box3().makeEmpty();for(const x of [-s.width/2,s.width/2])for(const y of [-s.depth/2,s.depth/2])for(const z of [-s.height/2,s.height/2])box.expandByPoint(new THREE.Vector3(x,y,z).applyQuaternion(quaternion));let low=box.min.z,high=box.max.z;const hull=hullOf(o);if(hull){const zs=hull.map(p=>new THREE.Vector3(...p).applyQuaternion(quaternion).z);low=Math.min(...zs);high=Math.max(...zs);}return {quaternion,low,size:{width:box.max.x-box.min.x,depth:box.max.y-box.min.y,height:high-low}};}
 function displaySize(item){return orientation(item).size;}
 function foot(item){const s=displaySize(item);return item.type==='K8'&&item.mode==='stand'?{hx:.37,hy:.37}:item.mode==='legs'?(l=>({hx:Math.max(l.hx,s.width/2),hy:Math.max(l.hy,s.depth/2)}))(legExtent(legPlan(item),item.rotation)):{hx:s.width/2,hy:s.depth/2};}
 function signedAngle(value){const n=Number(value);return Number.isFinite(n)?((n+180)%360+360)%360-180:0;}
@@ -435,7 +437,7 @@ let saveWarned=false;
 function persist(){const layout=serializeLayout();memoryLayouts.set(spaceId,layout);try{localStorage.setItem(storageKey(),JSON.stringify(layout));localStorage.setItem('9forest_active_space_v1',spaceId);}catch{if(!saveWarned){saveWarned=true;setTimeout(()=>toast('이 브라우저가 자동 저장을 막고 있습니다. 배치 저장으로 파일을 남겨 주세요'),0);}}}
 // Ask the browser not to clear saved layouts when it frees up space.
 addEventListener('pointerdown',()=>{navigator.storage?.persist?.().catch(()=>{});},{once:true});
-function recommended(type){return (isGear()?GEAR_RECS:RECS)[type]||['floor',''];}
+function recommended(type){return byId.get(type)?.recommend||(isGear()?GEAR_RECS:RECS)[type]||['floor',''];}
 function defaultPosition(index,type){if(isGear()){const count=items.filter(i=>i.type===type).length;return type==='K8'?(count%2?[SPEAKERS[1].x,SPEAKERS[1].y]:[SPEAKERS[0].x,SPEAKERS[0].y]):type==='PROJECTOR'?[PROJECTOR.x,PROJECTOR.y]:EVENT_SETUP.some(it=>it.type===type)?(()=>{const list=EVENT_SETUP.filter(it=>it.type===type),it=list[count%list.length];return [it.x+(count>=list.length?.4:0),it.y];})():type==='MIXER'?[CONSOLE.x,CONSOLE.y]:type==='GUITAR'?[GUITAR.x,GUITAR.y]:[10.2,-6.3];}const spots=isSunken()?[[1,-1],[3,-1],[5,-1],[7,-1],[1,-2.5],[3,-2.5],[5,-2.5],[7,-2.5],[1,-4],[3,-4],[5,-4],[7,-4]]:spaceId==='wess'?[[1.6,1],[3.4,1],[5.4,1],[7,1.3],[1.6,3.4],[3.4,3.5],[5.9,3.5],[9.5,2.8],[13.3,3.6]]:[[1.05,1.06],[2.55,1.03],[4.2,1.05],[1.15,3.08],[2.7,3.05],[4.3,3.05],[1.8,2],[3.75,2]];return spots[index%spots.length];}
 // First clear place along the table for a new book or leaflet set; its middle if it is full.
 function tableSpot(o){
@@ -917,7 +919,7 @@ function validateLayout(data){
 }
 function loadItems(raw){if(walkState)stopWalk();if(!Array.isArray(raw)||raw.length>100)throw Error('배치 파일 형식을 확인해 주세요.');const fresh=[];for(const r of raw){if(!r||!byId.has(r.type))continue;const it=normalize({uid:'item-'+Date.now().toString(36)+'-'+(++sequence),type:r.type,mode:r.mode,x:Number(r.x),y:Number(r.y),height:Number(r.height),plinth:r.plinth==null?undefined:Number(r.plinth),rotation:Number(r.rotation),tiltX:Number(r.tiltX??0),tiltY:Number(r.tiltY??0),projection:r.projection?structuredClone(r.projection):undefined});if(it)fresh.push(it);}for(const it of items){disposeCta(it.piece);it.root.children[0]?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});objectGroup.remove(it.root);}items=fresh;for(const it of items)drawItem(it);updateProjections();trackRig.invalidateShadows();selected=items[0]?.uid||null;updateSelectionBox();renderPlaced();renderInspector();persist();}
 // Night Shift opens with the show as laid out by the artist until a browser has its own save.
-const demo=[['CTA','floor',1.18,3.95,0,90],['CANVAS','free',2.86,.0245,.63,180],['CANVAS162','free',5.9755,2.3,.5,270],['FOLD','floor',.95,2.35,0,120],['VENT','floor',3.83,1.63,0,0],['SINK','floor',.8,.88,0,90],['T3','floor',3.45,4.26,0,0]];
+const demo=[['CTA','floor',1.18,3.95,0,90],['CANVAS','free',2.86,.0245,.63,180],['CANVAS162','free',5.9755,2.3,.5,270],['FOLD','floor',.95,2.35,0,120],['VENT','floor',3.83,1.63,0,0],['SINK','floor',.8,.88,0,90],['R07','free',2.25,4.55,1.2,0],['T3','floor',3.45,4.26,0,0]];
 function restoreItems(){
  let stored=memoryLayouts.get(spaceId);try{stored??=JSON.parse(localStorage.getItem(storageKey())||(spaceId==='nightshift'?localStorage.getItem(LEGACY_STORAGE):null)||'null');}catch{}
  stored=upgradeLayout(stored);
