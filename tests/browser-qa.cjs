@@ -117,18 +117,18 @@ async function main() {
   await ready(page);
   await check('Nightshift default scene and compatible API alias', async () => {
     assert.equal((await state(page)).spaceId, 'nightshift');
-    assert.equal((await state(page)).items.length, 6);
+    assert.equal((await state(page)).items.length, 10);
     assert.equal(await page.evaluate(() => window.nightshiftLayout === window.nineforestLayout), true);
     // Only the pieces modelled for the show; the shared objects, desks and pipe installation stay in the other spaces.
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add]')].map(b => b.dataset.add)), ['CTA', 'CANVAS', 'FOLD', 'VENT', 'SINK', 'T3']);
-    assert.deepEqual((await state(page)).items.map(i => i.type).sort(), ['CANVAS', 'CTA', 'FOLD', 'SINK', 'T3', 'VENT']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add]')].map(b => b.dataset.add)), ['CTA', 'CANVAS', 'FOLD', 'VENT', 'SINK', 'T3', 'BOOKS', 'BOOKW', 'BOOKB', 'LEAF']);
+    assert.deepEqual((await state(page)).items.map(i => i.type).sort(), ['BOOKB', 'BOOKS', 'BOOKW', 'CANVAS', 'CTA', 'FOLD', 'LEAF', 'SINK', 'T3', 'VENT']);
     assert.equal(await page.locator('#random-wrap').isVisible(), false);
   });
   await check('Nightshift save with only removed objects opens the default layout', async () => {
     await page.evaluate(() => { const k = '9forest_layout_nightshift_v1', d = JSON.parse(localStorage.getItem(k)); d.items = [{ type: 'R03', mode: 'floor', x: 2, y: 2, height: 0, rotation: 0, tiltX: 0, tiltY: 0 }]; localStorage.setItem(k, JSON.stringify(d)); });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await ready(page);
-    assert.equal((await state(page)).items.length, 6);
+    assert.equal((await state(page)).items.length, 10);
   });
   await check('Sunken duct installation is edited by typing and dragging, and is saved', async () => {
     await setSpace('sunken');

@@ -85,5 +85,9 @@
   "mount": "추천: 바닥 직접",
   "note": "스테인리스 싱크볼을 A자 나무 좌대에 세운 작업. 나무 좌대 수직 높이 900 mm를 기준으로 나머지를 사진 두 장에서 역산했습니다(싱크볼 약 540 × 900 mm, 볼 깊이 약 200 mm, 좌대 바닥 약 500 × 500 mm).",
   "photo": "assets/furniture/sink-thumb.webp"
- }
+ },
+ {"id": "BOOKS", "title": "SSS 책 더미 7권", "furniture": true, "free": true, "mount": "추천: 테이블 위", "model": "bookstack", "dimensions_m": {"width": 0.1562, "depth": 0.2034, "height": 0.133}, "note": "System for Subsonic Skills. 판형 115 × 175 mm, 책등 19 mm는 인쇄용 표지 파일 기준입니다. 흰 표지와 검은 표지를 번갈아 7권 쌓았습니다.", "photo": "assets/furniture/prints/thumb-stack.webp", "textures": {"white": "assets/furniture/prints/cover-white.webp", "black": "assets/furniture/prints/cover-black.webp", "pages": "assets/furniture/prints/pages.webp"}},
+ {"id": "BOOKW", "title": "SSS 책 · 흰 표지", "furniture": true, "free": true, "mount": "추천: 테이블 위", "model": "book", "dimensions_m": {"width": 0.115, "depth": 0.175, "height": 0.019}, "note": "System for Subsonic Skills. 판형 115 × 175 mm, 책등 19 mm는 인쇄용 표지 파일 기준입니다.", "photo": "assets/furniture/prints/thumb-pair.webp", "textures": {"white": "assets/furniture/prints/cover-white.webp", "pages": "assets/furniture/prints/pages.webp"}},
+ {"id": "BOOKB", "title": "SSS 책 · 검은 표지", "furniture": true, "free": true, "mount": "추천: 테이블 위", "model": "book", "black": true, "dimensions_m": {"width": 0.115, "depth": 0.175, "height": 0.019}, "note": "System for Subsonic Skills. 판형 115 × 175 mm, 책등 19 mm는 인쇄용 표지 파일 기준입니다. 목업처럼 흰 표지를 반전한 버전입니다.", "photo": "assets/furniture/prints/thumb-pair.webp", "textures": {"black": "assets/furniture/prints/cover-black.webp", "pages": "assets/furniture/prints/pages.webp"}},
+ {"id": "LEAF", "title": "팜플렛 세트 (임시 표지)", "furniture": true, "free": true, "mount": "추천: 테이블 위", "model": "leaflets", "dimensions_m": {"width": 0.4202, "depth": 0.215, "height": 0.0135}, "note": "A5, 99 × 210 mm 접지, A6 엽서 크기의 세 묶음. 표지는 전시 작품 이미지로 채운 임시 시안입니다.", "photo": "assets/furniture/prints/thumb-leaf.webp", "textures": {"a5": "assets/furniture/prints/leaf-a5.webp", "dl": "assets/furniture/prints/leaf-dl.webp", "card": "assets/furniture/prints/leaf-card.webp", "pages": "assets/furniture/prints/pages.webp"}}
 ]
