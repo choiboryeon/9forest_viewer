@@ -7,7 +7,7 @@ import * as THREE from 'three';
 // Plan coordinates start at the front panel's lower left corner, x towards the fold.
 export const FOLD={front:.5,back:.4,height:1.1,angle:34,board:.015,lift:.08,
  corners:[[-.05,-.035],[.568,-.03],[.038,.325]],feet:[[-.02,-.01],[.51,-.013],[.05,.293]],footR:.022,
- opening:{x:.26,z:.549,r:.234,lip:.219,out:.025},port:{x:.0727,z:1.0128,r:.0205},knob:{x:.3586,z:1.042,r:.034}};
+ opening:{x:.26,z:.549,r:.234,lip:.2,out:.025},port:{x:.0727,z:1.0128,r:.0205},knob:{x:.3586,z:1.042,r:.034}};
 const xs=FOLD.corners.map(c=>c[0]),ys=FOLD.corners.map(c=>c[1]);
 const CX=(Math.min(...xs)+Math.max(...xs))/2,CY=(Math.min(...ys)+Math.max(...ys))/2;
 export const FOLD_SIZE={width:Math.max(...xs)-Math.min(...xs),depth:Math.max(...ys)-Math.min(...ys),height:FOLD.lift+FOLD.height};
@@ -19,6 +19,8 @@ export const FOLD_HULL=[
  ...[[0,0],[FOLD.front,0],END].map(([x,y])=>[x,y,FOLD_SIZE.height]),
 ].map(([x,y,z])=>[x-CX,y-CY,z-FOLD_SIZE.height/2]);
 
+// The 400 mm opening: middle of its collar's rim and the way out, in the model's own frame.
+export const FOLD_HOLE={at:new THREE.Vector3(FOLD.opening.x-CX,-FOLD.opening.out-CY,FOLD.lift+FOLD.opening.z),dir:new THREE.Vector3(0,-1,0),sill:FOLD.lift};
 export function buildFold(def){
  const root=new THREE.Group(),body=new THREE.Group(),{front:W,height:H,lift,opening:o,port,knob}=FOLD;body.position.set(-CX,-CY,0);root.add(body);
  const load=src=>{const t=new THREE.TextureLoader().load(src);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};

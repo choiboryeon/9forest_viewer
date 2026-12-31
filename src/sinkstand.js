@@ -7,7 +7,7 @@ import * as THREE from 'three';
 // which sits `foot` above the floor.
 export const SINK={stand:.9,foot:.058,timber:.027,leg:.032,width:.5,depth:.495,apex:.213,
  sink:{width:.54,height:.9,corner:.042,bowl:.2,x:.018,z:.48,turn:-2.9,lip:.013},
- drain:{x:.337,y:.468,r:.103},speaker:{x:.263,y:.317,r:.02},tap:{x:.478,y:.232,r:.0175}};
+ drain:{x:.337,y:.468,r:.092},speaker:{x:.263,y:.317,r:.02},tap:{x:.478,y:.232,r:.0175}};
 const S=SINK,K=S.sink,D=S.drain,T=S.timber,W=S.width/2,LEAN=Math.atan2(S.apex,S.stand-T);
 // Sink plane: x right and y up the slope from the lower left corner, z out of the face.
 const frame=new THREE.Matrix4().makeTranslation(K.x,(K.z-T)*Math.tan(LEAN)-K.lip/Math.cos(LEAN),K.z)
@@ -21,6 +21,8 @@ const solid=[
 const lo=[0,1,2].map(i=>Math.min(...solid.map(p=>p[i]))),hi=[0,1,2].map(i=>Math.max(...solid.map(p=>p[i]))),mid=lo.map((v,i)=>(v+hi[i])/2);
 export const SINK_SIZE={width:hi[0]-lo[0],depth:hi[1]-lo[1],height:hi[2]-lo[2]};
 export const SINK_HULL=solid.map(p=>p.map((v,i)=>v-mid[i]));
+// Drain hole, 160 mm across: centre behind the bowl and the way out of it, in the model's own frame.
+export const SINK_HOLE={at:new THREE.Vector3(D.x,D.y,-K.bowl-.021).applyMatrix4(frame).add(new THREE.Vector3(-mid[0],-mid[1],S.foot)),dir:new THREE.Vector3(0,0,-1).transformDirection(frame),sill:S.foot+T};
 // Bowl opening traced from the straightened front photo, anticlockwise, millimetres.
 const OPENING=[[130,45],[230,43],[330,45],[375,60],[405,90],[416,130],[419,220],[428,265],[450,300],[475,335],[492,380],[500,440],[499,490],[485,545],[460,595],[437,633],[424,675],[422,720],[421,780],[410,815],[385,840],[345,852],[240,854],[150,852],[100,838],[65,808],[52,765],[47,690],[44,400],[43,130],[55,90],[85,58]];
 

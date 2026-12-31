@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // that as the scale. Metres, Z up; the pipe runs along X, the vent is at -X. `z` values
 // below count from the bottom of the timber, which stands `foot` above the floor.
 export const VENT={stand:1.2,foot:.058,timber:.03,base:[.3,.42],top:[.3,.207],
- pipe:.059,socket:.069,bend:.068,axis:1.192,left:-.314,right:.312,stub:1.384,end:.42,vent:1.675,ball:.275,collar:[.067,.079]};
+ pipe:.06,socket:.069,bend:.068,axis:1.192,left:-.314,right:.312,stub:1.384,end:.42,vent:1.675,ball:.275,collar:[.067,.079]};
 const V=VENT,X0=V.left-V.ball/2,X1=V.right+V.socket,CX=(X0+X1)/2;
 export const VENT_SIZE={width:X1-X0,depth:V.base[1],height:V.foot+V.vent};
 // Points the piece can rest on when tilted, relative to the centre of its box.
@@ -17,6 +17,8 @@ export const VENT_HULL=[
  [V.left,0,VENT_SIZE.height],
 ].map(([x,y,z])=>[x-CX,y,z-VENT_SIZE.height/2]);
 
+// Lower end of the 120 mm pipe. The duct slips 45 mm over it.
+export const VENT_HOLE={at:new THREE.Vector3(V.right-CX,0,V.foot+V.end+.045),dir:new THREE.Vector3(0,0,-1),sill:0};
 export function buildVentPipe(vent){
  const root=new THREE.Group(),body=new THREE.Group();body.position.set(-CX,0,V.foot);root.add(body);
  const std=(color,roughness,metalness=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness,metalness,...extra});
