@@ -14,6 +14,16 @@
   "note": "가로 1830 × 세로 760 × 높이 740 mm 책상. 바닥에 놓고 수평 방향만 돌릴 수 있습니다."
  },
  {
+  "id": "T3",
+  "title": "트레슬 테이블 150",
+  "furniture": true,
+  "kind": "trestle",
+  "dimensions_m": {"width": 1.7, "depth": 0.6, "height": 0.73},
+  "mount": "원목 상판 · 철제 받침 다리 2개",
+  "note": "상판 길이 1500 × 두께 30 mm, 받침 다리 높이 700 mm(전체 730 mm). 상판 깊이 470 mm와 아래 선반은 사진에서 추정. 바닥에 놓고 수평 방향만 돌릴 수 있습니다.",
+  "photo": "assets/furniture/trestle.webp"
+ },
+ {
   "id": "CTA",
   "title": "CTA · Compulsive Credit Architecture",
   "furniture": true,
