@@ -68,7 +68,7 @@ const modesOf=o=>onFloorOnly(o)?['floor']:isPrint(o)?['floor','free','plinth']:o
 const minHeight=it=>it.mode==='free'?.02:.30;
 const upgradeLayout=data=>upgradeCanvas(data,(input.furniture||[]).find(o=>o.id==='CANVAS'));
 const GEAR_RECS={K8:['stand','삼각 스탠드 포함 · 높이 조절'],MIXER:['floor','컨트롤 데스크 위 · XLR로 스피커 2대와 발표 노트북 연결'],PROJECTOR:['floor','투사 벽 가까이 바닥 설치 · 0.3:1'],DESK:['floor','관객 기준 화면 왼쪽 · 관객을 향해 30°'],CHAIR:['floor','데스크 앞 · 등받이 반대쪽이 정면'],STREAM_DESK:['floor','화면 오른쪽에 90° · 모니터가 벽을 향함'],CAMERA:['floor','객석 뒤 · 렌즈가 화면을 향하게'],FOLDING:['floor','화면 앞에 자유롭게'],GUITAR:['floor','관객 기준 화면 오른쪽 · 객석을 향해']};
-const RECS={CANVAS:['free','벽에 걸린 높이로 띄우기'],FOLD:['floor','삼각 발판으로 바닥에 세우기'],VENT:['floor','나무 좌대로 바닥에 세우기'],SINK:['floor','나무 좌대로 바닥에 세우기'],BOOKS:['floor','테이블 위에 놓기'],BOOKW:['floor','테이블 위에 놓기'],BOOKB:['floor','테이블 위에 놓기'],LEAF:['floor','테이블 위에 놓기'],
+const RECS={CTA:['floor','바닥에 놓기'],CANVAS:['free','벽에 걸린 높이로 띄우기'],FOLD:['floor','삼각 발판으로 바닥에 세우기'],VENT:['floor','나무 좌대로 바닥에 세우기'],SINK:['floor','나무 좌대로 바닥에 세우기'],BOOKS:['floor','테이블 위에 놓기'],BOOKW:['floor','테이블 위에 놓기'],BOOKB:['floor','테이블 위에 놓기'],LEAF:['floor','테이블 위에 놓기'],
  R01:['hang','긴 관을 양쪽에서 받치기'],R02:['plinth','넓은 테두리를 낮게 받치기'],R03:['rod','원통 하부를 봉 위에 거치'],R04:['floor','넓은 원형 바닥으로 놓기'],R05:['plinth','넓은 하부 테두리를 받치기'],
  R06:['rod','원통 중심을 띄워 보기'],R07:['hang','얇은 원형판을 세로로 보이기'],R08:['rod','헤드를 눈높이에 거치'],R09:['hang','코일이 늘어지는 형태 보기'],R10:['plinth','여러 관을 한 면에서 지지'],
  R11:['floor','큰 원통 바닥으로 놓기'],R12:['floor','세로형 용기를 바닥에 놓기'],R13:['hang','호스 고리를 공중에 두기'],R14:['floor','넓은 몸체를 바닥에 놓기'],R15:['hang','넓은 판면을 매달아 보기'],

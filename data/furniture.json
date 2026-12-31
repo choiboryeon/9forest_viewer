@@ -25,6 +25,7 @@
  },
  {
   "id": "CTA",
+  "free": true,
   "title": "CTA · Compulsive Credit Architecture",
   "furniture": true,
   "model": "cta",
