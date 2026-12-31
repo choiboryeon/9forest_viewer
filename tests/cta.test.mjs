@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import {PANEL,CTA_SIZE,buildCta,reflectionStage} from '../src/cta.js';
+import {PANEL,CTA_SIZE,buildCta,reflectionStage,CTA_OUTLINE} from '../src/cta.js';
 
 const def=JSON.parse(fs.readFileSync(new URL('../data/furniture.json',import.meta.url))).find(o=>o.id==='CTA');
 THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
@@ -36,4 +36,13 @@ test('CTA reflections are drawn with the hidden walls back, once, and restored',
  face.onBeforeRender(renderer,new THREE.Scene(),camera);
  assert.deepEqual(seen,[true,true]);assert.equal(entered,1);assert.equal(wall.visible,false);
  reflectionStage.enter=null;
+});
+test('CTA outline gives the true lowest point at any tilt',()=>{
+ const p=new THREE.Vector3();
+ for(const [x,y,z] of [[30,0,90],[90,0,0],[0,-90,45],[-40,25,10],[180,0,0]]){
+  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(x*Math.PI/180,y*Math.PI/180,z*Math.PI/180,'ZYX'));let real=Infinity;
+  root.traverse(o=>{if(!o.isMesh)return;const a=o.geometry.attributes.position;for(let i=0;i<a.count;i++){p.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);p.z-=PANEL.height/2;real=Math.min(real,p.applyQuaternion(q).z);}});
+  const low=Math.min(...CTA_OUTLINE.flatMap(([u,v])=>[-1,1].map(k=>p.set(u,v,k*PANEL.height/2).applyQuaternion(q).z)));
+  assert(Math.abs(low-real)<1e-6,`${x},${y},${z}: ${low} vs ${real}`);
+ }
 });

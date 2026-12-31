@@ -9,6 +9,9 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 export const PANEL={width:.9,height:1.8,sheet:.003,frame:.035,bar:.045};
 export const CTA_SIZE=PANEL.width+PANEL.sheet+PANEL.frame; // outer footprint, each way
 const INNER=CTA_SIZE/2-PANEL.sheet-PANEL.frame;            // mirror faces: x=INNER, y=INNER
+// Plan outline of the L: tilted, the work rests on these corners, not on the empty
+// quarter of its bounding box.
+export const CTA_OUTLINE=(o=>[[-o,o],[o,o],[o,-o],[INNER,-o],[-o,INNER]])(CTA_SIZE/2);
 const TINT='#e9ebe9',FLAT='#a9aaa7',TARGET=1024;
 // Mirrors see each other, so every one drawn inside a reflection would render the
 // scene again. Two levels show the corner's double image; deeper ones stay plain.
