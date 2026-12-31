@@ -11,7 +11,7 @@ const objects=read('objects.json'),equipment=read('equipment.json'),furniture=re
 const dataURL=file=>`data:image/${path.extname(file).slice(1)};base64,${fs.readFileSync(path.join(root,file)).toString('base64')}`;
 const artworks=read('artworks.json').map(a=>({...a,thumb:dataURL(a.thumb),parts:a.parts.map(p=>({...p,image:dataURL(p.image)}))}));
 // CTA: photo and ink textures, inlined the same way.
-for(const f of furniture){if(f.photo)f.photo=dataURL(f.photo);if(f.textures)f.textures=Object.fromEntries(Object.entries(f.textures).map(([k,v])=>[k,dataURL(v)]));}
+for(const f of [...furniture,...objects.filter(o=>o.textures)]){if(f.photo&&!f.photo.startsWith('data:'))f.photo=dataURL(f.photo);if(f.textures)f.textures=Object.fromEntries(Object.entries(f.textures).map(([k,v])=>[k,dataURL(v)]));}
 const k8=JSON.parse(fs.readFileSync(path.join(root,'assets/equipment/qsc-k8/qsc-k8.json'),'utf8'));
 Object.assign(equipment.find(o=>o.id==='K8'),{meshes:k8.meshes,source:k8.source});
 const {outputFiles}=await build({entryPoints:[path.join(root,'src/app.js')],bundle:true,minify:true,write:false,format:'iife',target:'es2020',legalComments:'inline'});

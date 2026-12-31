@@ -73,5 +73,17 @@
   "mount": "추천: 바닥 직접",
   "note": "회전식 환기구와 곡관 파이프를 이어 나무 좌대에 올린 작업. 나무 좌대 높이 1200 mm를 기준으로 나머지 치수를 사진에서 역산했습니다(전체 높이 약 1730 mm).",
   "photo": "assets/furniture/vent-thumb.webp"
+ },
+ {
+  "id": "SINK",
+  "title": "싱크볼 좌대",
+  "furniture": true,
+  "model": "sinkstand",
+  "free": true,
+  "dimensions_m": {"width": 0.5806, "depth": 0.5071, "height": 0.9858},
+  "start": {"x": 2.6, "y": 1.6, "rotation": 0},
+  "mount": "추천: 바닥 직접",
+  "note": "스테인리스 싱크볼을 A자 나무 좌대에 세운 작업. 나무 좌대 수직 높이 900 mm를 기준으로 나머지를 사진 두 장에서 역산했습니다(싱크볼 약 540 × 900 mm, 볼 깊이 약 200 mm, 좌대 바닥 약 500 × 500 mm).",
+  "photo": "assets/furniture/sink-thumb.webp"
  }
 ]
