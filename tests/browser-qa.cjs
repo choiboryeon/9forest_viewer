@@ -119,8 +119,8 @@ async function main() {
     assert.equal((await state(page)).spaceId, 'nightshift');
     assert.equal((await state(page)).items.length, 5);
     assert.equal(await page.evaluate(() => window.nightshiftLayout === window.nineforestLayout), true);
-    // 20 objects, three tables (T1-T3), the CTA and canvas artworks and the 곡관 파이프 installation.
-    assert.equal(await page.locator('[data-add]').count(), 26);
+    // 20 objects, three tables (T1-T3), the CTA, canvas, folded-panel and vent-pipe artworks and the 곡관 파이프 installation.
+    assert.equal(await page.locator('[data-add]').count(), 28);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-add^="T"]')].map(b => b.dataset.add)), ['T1', 'T2', 'T3']);
   });
   await check('Nightshift PVC pipe installation uses the R01 spec and is saved', async () => {

@@ -48,5 +48,30 @@
   "note": "가로 960 × 세로 1300 mm. 벽으로 끌면 벽면에 밀착됩니다. 두께 45 mm는 사진에서 추정한 값입니다.",
   "photo": "assets/artworks/canvas/thumb.webp",
   "textures": {"face": "assets/artworks/canvas/canvas.webp"}
+ },
+ {
+  "id": "FOLD",
+  "title": "접힌 싱크대 상판",
+  "furniture": true,
+  "model": "fold",
+  "free": true,
+  "dimensions_m": {"width": 0.618, "depth": 0.36, "height": 1.18},
+  "start": {"x": 1.6, "y": 2.6, "rotation": 0},
+  "mount": "추천: 바닥 직접",
+  "note": "높이 1100 mm, 접힌 뒷면 가로 400 mm. 구멍 있는 앞면 가로 500 mm, 접힌 각도 34°, 삼각 발판(발 포함 높이 80 mm)은 사진 두 장에서 추정한 값입니다.",
+  "photo": "assets/furniture/fold-thumb.webp",
+  "textures": {"front": "assets/furniture/fold-front.webp", "sheet": "assets/furniture/fold-sheet.webp"}
+ },
+ {
+  "id": "VENT",
+  "title": "환기구 · 곡관 파이프 좌대",
+  "furniture": true,
+  "model": "ventpipe",
+  "free": true,
+  "dimensions_m": {"width": 0.8325, "depth": 0.42, "height": 1.733},
+  "start": {"x": 3.4, "y": 2.4, "rotation": 0},
+  "mount": "추천: 바닥 직접",
+  "note": "회전식 환기구와 곡관 파이프를 이어 나무 좌대에 올린 작업. 나무 좌대 높이 1200 mm를 기준으로 나머지 치수를 사진에서 역산했습니다(전체 높이 약 1730 mm).",
+  "photo": "assets/furniture/vent-thumb.webp"
  }
 ]
