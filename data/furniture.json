@@ -63,6 +63,7 @@
   "photo": "assets/artworks/canvas-162/thumb.webp",
   "textures": {"face": "assets/artworks/canvas-162/canvas.webp"}
  },
+ {"id": "MURAL", "title": "단어 그래프 벽화", "furniture": true, "model": "mural", "free": true, "dimensions_m": {"width": 4.6, "depth": 0.003, "height": 1.32}, "start": {"x": 6, "y": 2.3, "rotation": 270, "height": 0.5}, "mount": "벽면 드로잉", "note": "B벽 전체 폭 4600 mm에 맞춘 도안(draft 12)을 실제 크기로 옮겼습니다. 배경은 투명합니다. 끌면 벽을 따라 움직이고, 기둥 앞면으로 이어지며, 문과 창에는 그려지지 않습니다.", "photo": "assets/artworks/mural/thumb.webp", "textures": {"face": "assets/artworks/mural/mural.webp"}},
  {
   "id": "FOLD",
   "title": "접힌 싱크대 상판",
