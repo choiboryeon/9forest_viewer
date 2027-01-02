@@ -134,13 +134,14 @@ export class IndirectLighting{
  }
  key(l){return JSON.stringify([this.revision,l.rail,l.t,l.yaw,l.tilt,l.beam,l.feather]);}
  tick(){
-  if(!this.active||!this.config||!this.probes)return;
+  if(!this.active||!this.config||!this.probes)return false;
   if(this.staticDirty||this.dynamicDirty)this.rebuildGeometry();
   const enabled=this.config.indirect&&this.config.indirectStrength>0&&this.config.master>0?this.config.fixtures.filter(l=>l.enabled&&l.dimmer>0):[];
   const pending=enabled.filter(l=>this.cache.get(l.id)?.key!==this.key(l));
   for(const l of pending.slice(0,2)){const result=this.bake(l);result.key=this.key(l);this.cache.set(l.id,result);this.powerDirty=true;}
   this.pending=Math.max(0,pending.length-2);
-  if(this.powerDirty){this.compose(enabled);this.powerDirty=false;}
+  const changed=!!this.powerDirty;if(changed){this.compose(enabled);this.powerDirty=false;}
+  return changed||this.pending>0;
  }
  compose(enabled){
   this.accum.fill(0);this.energy=0;

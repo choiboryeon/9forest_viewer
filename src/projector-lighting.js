@@ -114,9 +114,9 @@ export class ProjectorLighting{
  }
  toggleVideo(id){const r=this.records.get(id);if(!r?.video)return;r.playing=!r.playing;if(r.playing)r.video.play().catch(()=>{r.playing=false;});else r.video.pause();this.onChange();}
  tick(now){
-  if(!this.active||now-this.lastTick<80)return;this.lastTick=now;let changed=false;
+  if(!this.active||now-this.lastTick<80)return false;this.lastTick=now;let changed=false;
   for(const r of this.records.values())if(r.config.content==='pulse'||r.config.content==='video'&&r.video?.readyState>=2&&r.video.currentTime!==r.frameTime){this.paint(r,now);r.frameTime=r.video?.currentTime;changed=true;}
-  if(changed)this.refreshPower();
+  if(changed)this.refreshPower();return changed;
  }
  invalidateShadows(){for(const l of this.bounce)l.shadow.needsUpdate=true;}
  describe(){return {active:this.active,reflectedSurfaces:this.bounceCount||0,projectors:[...this.records.values()].map(r=>({id:r.item.uid,config:structuredClone(r.config),valid:!!r.p?.valid,center:r.center?.toArray(),area:r.area,colors:r.colors,gain:r.power?.gain,playing:!!r.video&&!r.video.paused})),lights:this.bounce.map(l=>({position:l.position.toArray(),color:l.color.toArray(),intensity:l.intensity}))};}
